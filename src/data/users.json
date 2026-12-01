@@ -1,0 +1,38 @@
+{
+  "_note": "Mock data store for the demo. Passwords are plain text on purpose and must never be used in a real system.",
+  "users": [
+    {
+      "id": "usr_1001",
+      "name": "Alex Morgan",
+      "email": "alex@deftronic.org",
+      "password": "Demo@12345",
+      "company": "Deftronic",
+      "role": "Administrator",
+      "workEmailVerified": true,
+      "companyDomainVerified": true,
+      "providers": ["google", "microsoft"]
+    },
+    {
+      "id": "usr_1002",
+      "name": "Priya Nair",
+      "email": "priya@deftronic.org",
+      "password": "Demo@12345",
+      "company": "Deftronic",
+      "role": "Member",
+      "workEmailVerified": true,
+      "companyDomainVerified": true,
+      "providers": ["gitlab"]
+    },
+    {
+      "id": "usr_1003",
+      "name": "Sam Carter",
+      "email": "sam@acme-studio.com",
+      "password": "Demo@12345",
+      "company": "Acme Studio",
+      "role": "Editor",
+      "workEmailVerified": true,
+      "companyDomainVerified": false,
+      "providers": ["discord"]
+    }
+  ]
+}
