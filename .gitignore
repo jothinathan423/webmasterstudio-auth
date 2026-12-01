@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# local SQL database (never commit)
+/data/
+*.db
+*.db-shm
+*.db-wal

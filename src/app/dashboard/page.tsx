@@ -1,29 +1,53 @@
 "use client";
 
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type ComponentType } from "react";
-import { Brand } from "@/components/Brand";
-import { DiscordIcon, GitLabIcon, GoogleIcon, LogoutIcon, MicrosoftIcon, ShieldCheckIcon } from "@/components/icons";
-import { getSessionUser, readSessionRaw, signOutUser, subscribeSession, type SessionUser } from "@/lib/client-auth";
+import { useCallback, useEffect, useId, useState, type ComponentType, type FormEvent } from "react";
+import {
+  addressChangeConfirm,
+  addressChangeStart,
+  getAuthSession,
+  getProviders,
+  linkProvider,
+  setPassword,
+  signOut,
+  unlinkIdentity,
+  type ProviderInfo,
+  type SessionUser as ServerUser,
+} from "@/lib/auth-client";
+import {
+  getSessionUser,
+  readSessionRaw,
+  signOutUser,
+  subscribeSession,
+  type SessionUser as DemoUser,
+} from "@/lib/client-auth";
+import { providerName } from "@/lib/providers";
+import { Brand, Ribbon } from "@/components/Brand";
+import { DiscordIcon, EyeIcon, GitLabIcon, GoogleIcon, LogoutIcon, MicrosoftIcon, ShieldCheckIcon } from "@/components/icons";
+import { ReauthModal } from "@/components/ReauthModal";
 
-const PROVIDER_LABEL: Record<SessionUser["provider"], string> = {
-  google: "Google",
-  microsoft: "Microsoft",
-  gitlab: "GitLab",
-  discord: "Discord",
-  password: "Email and password",
-};
-
-const PROVIDER_ICON: Partial<Record<SessionUser["provider"], ComponentType<{ className?: string }>>> = {
+const PROVIDER_ICON: Record<string, ComponentType<{ className?: string }>> = {
   google: GoogleIcon,
   microsoft: MicrosoftIcon,
   gitlab: GitLabIcon,
   discord: DiscordIcon,
 };
 
-/** setTimeout cannot wait longer than about 24 days. */
-const MAX_TIMER_MS = 2_000_000_000;
+const fieldClass =
+  "glass-field h-10 w-full rounded-xl px-3.5 text-sm font-medium text-white placeholder:text-[#9db4de] " +
+  "outline-none transition focus:border-sky-glow focus:ring-4 focus:ring-sky-glow/25";
+
+function formatEpoch(ms: number) {
+  return new Date(ms).toLocaleDateString(undefined, { dateStyle: "medium" });
+}
+
+function formatDate(iso: string) {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "Just now";
+  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+}
 
 function initials(name: string) {
   return (
@@ -37,198 +61,645 @@ function initials(name: string) {
   );
 }
 
-function formatDate(iso: string) {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return "Just now";
-  return date.toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-}
-
-function Avatar({ user }: { user: SessionUser }) {
-  const [failed, setFailed] = useState(false);
-  if (user.image && !failed) {
-    return (
-      <Image
-        src={user.image}
-        alt={`${user.name} profile picture`}
-        width={160}
-        height={160}
-        unoptimized
-        referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
-        className="h-14 w-14 shrink-0 rounded-full border-2 border-line object-cover shadow-[0_0_18px_rgba(60,140,255,0.5)] md:h-20 md:w-20"
-      />
-    );
+function statusBadgeClass(status: string) {
+  switch (status) {
+    case "active":
+      return "bg-emerald-400/20 text-emerald-200";
+    case "pending":
+      return "bg-amber-400/20 text-amber-200";
+    case "suspended":
+    case "removed":
+      return "bg-red-400/20 text-red-200";
+    default:
+      return "bg-white/15 text-white/80";
   }
-  return (
-    <div
-      aria-hidden="true"
-      className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-gradient-to-b from-[#58e3f8] to-[#2f7bff] text-lg font-extrabold text-[#04203a] shadow-[0_0_18px_rgba(60,140,255,0.5)] md:h-20 md:w-20 md:text-2xl"
-    >
-      {initials(user.name)}
-    </div>
-  );
 }
 
-function Detail({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="glass-panel min-w-0 rounded-xl px-3 py-2 md:px-4 md:py-3">
-      <dt className="text-[0.65rem] font-semibold tracking-wide text-white/70 uppercase md:text-xs">{label}</dt>
-      <dd className="mt-0.5 truncate text-sm font-bold md:text-base" title={value}>
-        {value}
-      </dd>
-    </div>
-  );
-}
-
-export default function Dashboard() {
+export default function DashboardPage() {
   const router = useRouter();
-  const [user, setUser] = useState<SessionUser | null>(null);
+  const uid = useId();
+
   const [loaded, setLoaded] = useState(false);
+  const [serverUser, setServerUser] = useState<ServerUser | null>(null);
+  const [sessionMeta, setSessionMeta] = useState<{ method: string; remember: boolean; authTime: number; fresh: boolean } | null>(null);
+  const [demoUser, setDemoUser] = useState<DemoUser | null>(null);
+  const [enabledProviders, setEnabledProviders] = useState<ProviderInfo[]>([]);
   const [leaving, setLeaving] = useState(false);
 
-  useEffect(() => {
-    let active = true;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let redirected = false;
+  // Action feedback
+  const [actionNotice, setActionNotice] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-    /** Load the session; send the person to the sign-in page if there is none. */
-    async function check(expiredMessage: boolean) {
-      const current = await getSessionUser();
-      if (!active) return;
-      if (!current) {
-        // Clearing an expired session notifies us again; redirect only once.
-        if (redirected) return;
-        redirected = true;
-        setUser(null);
-        router.replace(expiredMessage ? "/?error=SessionExpired" : "/");
-        return;
-      }
-      setUser(current);
+  // Add password form (when !hasPassword)
+  const [newPassword, setNewPassword] = useState("");
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
+
+  // Change email flow
+  const [changeEmailOpen, setChangeEmailOpen] = useState(false);
+  const [changeEmailInput, setChangeEmailInput] = useState("");
+  const [changeId, setChangeId] = useState<string | null>(null);
+  const [changeMasked, setChangeMasked] = useState<string | null>(null);
+  const [changeCode, setChangeCode] = useState("");
+  const [changeBusy, setChangeBusy] = useState(false);
+  const [changeError, setChangeError] = useState<string | null>(null);
+  const [changePreviewMock, setChangePreviewMock] = useState(false);
+
+  // Reauth modal
+  const [reauthOpen, setReauthOpen] = useState(false);
+  const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
+
+  const loadSession = useCallback(async () => {
+    const srv = await getAuthSession();
+    if (srv.authenticated) {
+      setServerUser(srv.user);
+      setSessionMeta(srv.session);
+      setDemoUser(null);
       setLoaded(true);
-      // Next keeps this page's state between visits: a new sign-in must not
-      // start with the buttons stuck on "Signing out…".
       setLeaving(false);
-      // When the provider's token runs out, renew (Microsoft) or sign out cleanly.
-      clearTimeout(timer);
-      const end = current.expiresAt ? new Date(current.expiresAt).getTime() : null;
-      if (end && Number.isFinite(end)) {
-        timer = setTimeout(() => void check(true), Math.min(Math.max(end - Date.now(), 0) + 500, MAX_TIMER_MS));
-      }
+      return;
     }
+    const demo = await getSessionUser();
+    if (demo) {
+      setServerUser(null);
+      setSessionMeta(null);
+      setDemoUser(demo);
+      setLoaded(true);
+      setLeaving(false);
+      return;
+    }
+    setServerUser(null);
+    setSessionMeta(null);
+    setDemoUser(null);
+    setLoaded(false);
+    router.replace("/");
+  }, [router]);
 
-    void check(false);
-
-    // Signed out in another tab: follow it here.
-    const unsubscribe = subscribeSession(() => {
-      if (!readSessionRaw()) void check(false);
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      void loadSession();
     });
-    // Back button after signing out can show this page from the browser's cache.
+    getProviders().then((res) => {
+      if (res.ok) setEnabledProviders(res.providers);
+    });
+
+    const unsubscribe = subscribeSession(() => {
+      if (!readSessionRaw()) void loadSession();
+    });
+
     const onShow = (event: PageTransitionEvent) => {
-      if (event.persisted) void check(false);
+      if (event.persisted) {
+        setServerUser(null);
+        setDemoUser(null);
+        setLoaded(false);
+        void loadSession();
+      }
     };
     window.addEventListener("pageshow", onShow);
 
     return () => {
-      active = false;
-      clearTimeout(timer);
+      cancelAnimationFrame(id);
       unsubscribe();
       window.removeEventListener("pageshow", onShow);
     };
-  }, [router]);
+  }, [loadSession]);
 
   async function onSignOut() {
     if (leaving) return;
     setLeaving(true);
     try {
-      await signOutUser();
+      await signOut();
+      if (demoUser) {
+        await signOutUser();
+      }
     } finally {
-      // Even if the provider could not be reached, the local session is already gone.
+      setServerUser(null);
+      setDemoUser(null);
+      setLoaded(false);
       router.replace("/");
     }
   }
 
-  const ProviderIcon = user ? PROVIDER_ICON[user.provider] : undefined;
+  function requireFreshAuth(retry: () => void) {
+    setPendingAction(() => retry);
+    setReauthOpen(true);
+  }
+
+  async function handleAddPassword(e?: FormEvent) {
+    e?.preventDefault();
+    setPwError(null);
+    setActionNotice(null);
+    if (!newPassword) {
+      setPwError("Enter a password of at least 15 characters.");
+      return;
+    }
+    setPwBusy(true);
+    const res = await setPassword(newPassword);
+    setPwBusy(false);
+
+    if (!res.ok) {
+      if (res.code === "recent_auth_required") {
+        requireFreshAuth(() => void handleAddPassword());
+        return;
+      }
+      if (res.code === "weak_password") {
+        setPwError(res.message ?? "Choose a stronger password (at least 15 characters).");
+        return;
+      }
+      setPwError("Could not add a password right now. Please try again.");
+      return;
+    }
+
+    setNewPassword("");
+    setShowNewPassword(false);
+    setActionNotice("Password added to your account.");
+    await loadSession();
+  }
+
+  async function handleLinkProvider(providerId: string) {
+    setActionError(null);
+    setActionNotice(null);
+    const res = await linkProvider(providerId);
+    if (!res.ok) {
+      if (res.code === "recent_auth_required") {
+        requireFreshAuth(() => void handleLinkProvider(providerId));
+        return;
+      }
+      setActionError(`Linking ${providerName(providerId)} is not available yet.`);
+      return;
+    }
+    window.location.assign(res.url);
+  }
+
+  async function handleUnlinkIdentity(identityId: string, providerId: string) {
+    setActionError(null);
+    setActionNotice(null);
+    const res = await unlinkIdentity(identityId);
+    if (!res.ok) {
+      if (res.code === "recent_auth_required") {
+        requireFreshAuth(() => void handleUnlinkIdentity(identityId, providerId));
+        return;
+      }
+      if (res.code === "bad_request" || res.code === "forbidden") {
+        setActionError("You must keep at least one working sign-in method.");
+        return;
+      }
+      setActionError(`Could not unlink ${providerName(providerId)} right now.`);
+      return;
+    }
+    setActionNotice(`${providerName(providerId)} unlinked.`);
+    await loadSession();
+  }
+
+  async function handleChangeEmailStart(e?: FormEvent) {
+    e?.preventDefault();
+    setChangeError(null);
+    const trimmed = changeEmailInput.trim();
+    if (!trimmed || !trimmed.includes("@")) {
+      setChangeError("Enter a valid email address.");
+      return;
+    }
+    setChangeBusy(true);
+    const res = await addressChangeStart({ email: trimmed });
+    setChangeBusy(false);
+
+    if (!res.ok) {
+      if (res.code === "recent_auth_required") {
+        requireFreshAuth(() => void handleChangeEmailStart());
+        return;
+      }
+      // Preview of a not-yet-built endpoint is OPT-IN (NEXT_PUBLIC_AUTH_UI_PREVIEW=1), so a real
+      // person is never told their email was changed when nothing happened.
+      if (res.code === "unavailable" && process.env.NEXT_PUBLIC_AUTH_UI_PREVIEW === "1") {
+        const [local, domain] = trimmed.split("@");
+        setChangePreviewMock(true);
+        setChangeId("preview-change-1");
+        setChangeMasked(`${local.slice(0, 1)}•••@${domain}`);
+        return;
+      }
+      setChangeError(res.message ?? "Could not start email change.");
+      return;
+    }
+
+    setChangePreviewMock(false);
+    setChangeId(res.changeId);
+    setChangeMasked(res.maskedEmail);
+  }
+
+  async function handleChangeEmailConfirm(e: FormEvent) {
+    e.preventDefault();
+    if (!changeId) return;
+    setChangeError(null);
+    const digits = changeCode.replace(/\D/g, "");
+    if (digits.length !== 6) {
+      setChangeError("Enter the 6-digit code.");
+      return;
+    }
+
+    if (changePreviewMock) {
+      setChangeEmailOpen(false);
+      setChangeId(null);
+      setChangeMasked(null);
+      setChangeCode("");
+      setChangeEmailInput("");
+      setActionNotice("Email address updated (preview mode; server endpoint pending).");
+      return;
+    }
+
+    setChangeBusy(true);
+    const res = await addressChangeConfirm({ changeId, code: digits });
+    setChangeBusy(false);
+    if (!res.ok) {
+      if (res.code === "recent_auth_required") {
+        requireFreshAuth(() => void handleChangeEmailConfirm(e));
+        return;
+      }
+      setChangeError(res.message ?? "Incorrect or expired code.");
+      return;
+    }
+
+    setChangeEmailOpen(false);
+    setChangeId(null);
+    setChangeMasked(null);
+    setChangeCode("");
+    setChangeEmailInput("");
+    setActionNotice("Email address updated. Your previous address has been notified.");
+    await loadSession();
+  }
+
+  const displayName =
+    serverUser?.displayName ||
+    serverUser?.emails[0]?.address ||
+    demoUser?.name ||
+    "Account";
+
+  const linkedProviderIds = new Set(serverUser?.identities.map((i) => i.provider) ?? []);
+  const unlinkedProviders = enabledProviders.filter((p) => !linkedProviderIds.has(p.id));
+  const isLastMethod = serverUser ? !serverUser.hasPassword && serverUser.identities.length <= 1 : false;
 
   return (
-    <main className="flex h-dvh flex-col overflow-y-auto px-3 py-3 md:px-8 md:py-6">
-      <div className="m-auto w-full max-w-[44rem]">
-        <header className="mb-3 flex items-center justify-between gap-3 md:mb-6">
+    <main className="relative flex min-h-dvh flex-col overflow-x-clip px-3 py-4 md:px-8 md:py-6">
+      <Ribbon />
+      <div className="relative z-10 mx-auto my-auto w-full max-w-3xl">
+        <header className="mb-4 flex items-center justify-between gap-3 md:mb-6">
           <Brand />
-          {user && (
+          {(serverUser || demoUser) && (
             <button
               type="button"
               onClick={onSignOut}
               disabled={leaving}
               aria-label="Sign out"
-              className="glass-btn flex h-10 shrink-0 items-center gap-2 rounded-xl px-3 text-sm font-bold transition hover:border-white hover:brightness-125 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sky-glow disabled:opacity-60 md:h-11 md:px-4"
+              className="glass-btn flex h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-bold transition hover:border-white hover:brightness-125 focus-visible:outline-2 focus-visible:outline-sky-glow disabled:opacity-60"
             >
-              <LogoutIcon className="h-4 w-4 md:h-5 md:w-5" />
-              <span className="hidden sm:inline">{leaving ? "Signing out…" : "Sign out"}</span>
+              <LogoutIcon className="h-4 w-4" />
+              <span>{leaving ? "Signing out…" : "Sign out"}</span>
             </button>
           )}
         </header>
 
-        <section className="glass-card rounded-3xl p-4 backdrop-blur-sm md:p-8" aria-live="polite">
-          {!loaded || !user ? (
-            <p className="py-10 text-center text-sm font-semibold text-white/80">Loading your profile…</p>
-          ) : (
-            <>
-              <div className="flex items-center gap-3 md:gap-5">
-                <Avatar user={user} />
-                <div className="min-w-0">
-                  <p className="flex items-center gap-1.5 text-xs font-semibold text-white/75 md:text-sm">
-                    <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" aria-hidden="true" />
-                    Signed in
-                  </p>
-                  <h1 className="truncate text-xl font-extrabold tracking-[-0.03em] md:text-3xl">{user.name}</h1>
-                  <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs font-medium text-white/90 md:text-sm">
-                    <span className="truncate">{user.email ?? "No email shared by this provider"}</span>
-                    {user.email && user.emailVerified !== null && (
-                      <span
-                        className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[0.65rem] font-bold md:text-xs ${
-                          user.emailVerified ? "bg-emerald-400/20 text-emerald-200" : "bg-amber-400/20 text-amber-200"
-                        }`}
-                      >
-                        <ShieldCheckIcon className="h-3 w-3" />
-                        {user.emailVerified ? "Verified" : "Not verified"}
-                      </span>
-                    )}
-                  </p>
+        <section className="glass-card rounded-3xl p-5 backdrop-blur-md md:p-7" aria-live="polite">
+          {!loaded ? (
+            <p className="py-10 text-center text-sm font-semibold text-white/80">Loading your account…</p>
+          ) : serverUser ? (
+            <div className="space-y-6">
+              {/* Profile header */}
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-4">
+                  <div
+                    aria-hidden="true"
+                    className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-gradient-to-b from-[#58e3f8] to-[#2f7bff] text-lg font-extrabold text-[#04203a] shadow-[0_0_18px_rgba(60,140,255,0.5)]"
+                  >
+                    {initials(displayName)}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 text-xs font-semibold text-white/75">
+                      <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" aria-hidden="true" />
+                      Signed in {sessionMeta ? `(${sessionMeta.method})` : ""}
+                    </p>
+                    <h1 className="truncate text-xl font-extrabold tracking-[-0.03em] md:text-2xl">{displayName}</h1>
+                  </div>
                 </div>
               </div>
 
-              <dl className="mt-4 grid grid-cols-2 gap-2 md:mt-6 md:gap-3">
-                <div className="glass-panel col-span-2 flex items-center gap-3 rounded-xl px-3 py-2 md:px-4 md:py-3">
-                  {ProviderIcon && <ProviderIcon className="h-5 w-5 shrink-0 md:h-6 md:w-6" />}
-                  <div className="min-w-0">
-                    <dt className="text-[0.65rem] font-semibold tracking-wide text-white/70 uppercase md:text-xs">
-                      Signed in with
-                    </dt>
-                    <dd className="truncate text-sm font-bold md:text-base">{PROVIDER_LABEL[user.provider]}</dd>
-                  </div>
-                </div>
-                <Detail label="Username" value={user.username ?? "Not provided"} />
-                <Detail label="Language" value={user.locale ?? "Not provided"} />
-                <Detail label="Company" value={user.company ?? "No company yet"} />
-                <Detail label="Role" value={user.role ?? "Awaiting approval"} />
-                <Detail label="Provider user ID" value={user.id} />
-                <Detail label="Login status" value="Active" />
-                <Detail label="Signed in at" value={formatDate(user.signedInAt)} />
-                <Detail label="Session ends" value={user.expiresAt ? formatDate(user.expiresAt) : "When you sign out"} />
-              </dl>
+              {actionNotice && (
+                <p role="status" className="glass-panel rounded-xl px-4 py-2.5 text-xs font-semibold text-emerald-200">
+                  {actionNotice}
+                </p>
+              )}
+              {actionError && (
+                <p role="alert" className="rounded-xl border border-red-400/40 bg-red-950/40 px-4 py-2.5 text-xs font-semibold text-red-200">
+                  {actionError}
+                </p>
+              )}
 
-              <button
-                type="button"
-                onClick={onSignOut}
-                disabled={leaving}
-                className="glass-btn mt-4 h-11 w-full rounded-xl text-sm font-bold transition hover:border-white hover:brightness-125 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-sky-glow disabled:opacity-60 md:mt-6 md:h-12 md:text-base"
-              >
-                {leaving ? "Signing out…" : "Sign out"}
-              </button>
-            </>
-          )}
+              {/* Emails */}
+              <div>
+                <div className="mb-2.5 flex items-center justify-between gap-2">
+                  <h2 className="text-sm font-extrabold tracking-wide text-white/90 uppercase">Email addresses</h2>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setChangeEmailOpen((v) => !v);
+                      setChangeError(null);
+                    }}
+                    className="text-xs font-bold text-mint hover:underline focus-visible:outline-2 focus-visible:outline-sky-glow"
+                  >
+                    {changeEmailOpen ? "Cancel change" : "Change email address"}
+                  </button>
+                </div>
+
+                {changeEmailOpen && (
+                  <div className="glass-panel mb-3 rounded-2xl p-4">
+                    {!changeId ? (
+                      <form onSubmit={handleChangeEmailStart} noValidate className="space-y-2.5">
+                        <label htmlFor={`${uid}-chg-email`} className="block text-xs font-semibold">
+                          New email address
+                        </label>
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                          <input
+                            id={`${uid}-chg-email`}
+                            type="email"
+                            inputMode="email"
+                            placeholder="new-address@example.com"
+                            value={changeEmailInput}
+                            onChange={(e) => setChangeEmailInput(e.target.value)}
+                            className={fieldClass}
+                          />
+                          <button
+                            type="submit"
+                            disabled={changeBusy}
+                            className="h-10 shrink-0 rounded-xl bg-cyan-btn px-4 text-xs font-bold text-[#0b4468] transition hover:brightness-110 disabled:opacity-60"
+                          >
+                            {changeBusy ? "Sending…" : "Send code"}
+                          </button>
+                        </div>
+                        {changeError && (
+                          <p role="alert" className="text-xs font-semibold text-red-300">
+                            {changeError}
+                          </p>
+                        )}
+                      </form>
+                    ) : (
+                      <form onSubmit={handleChangeEmailConfirm} noValidate className="space-y-2.5">
+                        <p className="text-xs font-semibold text-sky-200">
+                          Code sent to {changeMasked} {changePreviewMock ? "(preview)" : ""}
+                        </p>
+                        <div className="flex flex-col gap-2 sm:flex-row">
+                          <input
+                            type="text"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            maxLength={6}
+                            placeholder="6-digit code"
+                            value={changeCode}
+                            onChange={(e) => setChangeCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                            className={fieldClass}
+                          />
+                          <button
+                            type="submit"
+                            disabled={changeBusy}
+                            className="h-10 shrink-0 rounded-xl bg-cyan-btn px-4 text-xs font-bold text-[#0b4468] transition hover:brightness-110 disabled:opacity-60"
+                          >
+                            {changeBusy ? "Confirming…" : "Confirm change"}
+                          </button>
+                        </div>
+                        {changeError && (
+                          <p role="alert" className="text-xs font-semibold text-red-300">
+                            {changeError}
+                          </p>
+                        )}
+                      </form>
+                    )}
+                  </div>
+                )}
+
+                <div className="space-y-2">
+                  {serverUser.emails.length === 0 ? (
+                    <p className="glass-panel rounded-xl px-4 py-3 text-xs text-white/75">No email addresses on file.</p>
+                  ) : (
+                    serverUser.emails.map((em) => (
+                      <div key={em.id} className="glass-panel flex flex-wrap items-center justify-between gap-2 rounded-xl px-4 py-3">
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-bold text-white">{em.address}</p>
+                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[0.7rem] font-semibold">
+                            <span className="rounded-md bg-white/10 px-2 py-0.5 text-white/90 capitalize">
+                              {em.purpose === "work" ? "Work" : "Personal"}
+                            </span>
+                            {em.isLogin && <span className="rounded-md bg-sky-400/20 px-2 py-0.5 text-sky-200">Login</span>}
+                            {em.isRecovery && <span className="rounded-md bg-purple-400/20 px-2 py-0.5 text-purple-200">Recovery</span>}
+                          </div>
+                        </div>
+                        <span
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${
+                            em.verifiedAt ? "bg-emerald-400/20 text-emerald-200" : "bg-amber-400/20 text-amber-200"
+                          }`}
+                        >
+                          <ShieldCheckIcon className="h-3.5 w-3.5" />
+                          {em.verifiedAt ? `Verified ${formatEpoch(em.verifiedAt)}` : "Not verified"}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {/* Connected accounts */}
+              <div>
+                <h2 className="mb-2.5 text-sm font-extrabold tracking-wide text-white/90 uppercase">Connected accounts</h2>
+                <div className="space-y-2">
+                  {serverUser.identities.map((ident) => {
+                    const Icon = PROVIDER_ICON[ident.provider];
+                    return (
+                      <div key={ident.id} className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3">
+                        <div className="flex items-center gap-3">
+                          {Icon && <Icon className="h-5 w-5 shrink-0" />}
+                          <div>
+                            <p className="text-sm font-bold text-white">{providerName(ident.provider)}</p>
+                            <p className="text-xs text-white/75">
+                              Linked {formatEpoch(ident.linkedAt)}
+                              {ident.displayHint ? ` · ${ident.displayHint}` : ""}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={isLastMethod}
+                            title={isLastMethod ? "You must keep at least one working sign-in method." : undefined}
+                            onClick={() => void handleUnlinkIdentity(ident.id, ident.provider)}
+                            className="glass-btn rounded-lg px-3 py-1.5 text-xs font-bold text-white disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            Unlink
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+
+                  {isLastMethod && (
+                    <p className="text-xs text-white/70">
+                      Unlink is disabled because this is your only sign-in method. Add a password or link another provider first.
+                    </p>
+                  )}
+
+                  {unlinkedProviders.length > 0 && (
+                    <div className="pt-1">
+                      <p className="mb-2 text-xs font-semibold text-white/75">Link another provider:</p>
+                      <div className="flex flex-wrap gap-2">
+                        {unlinkedProviders.map((p) => {
+                          const Icon = PROVIDER_ICON[p.id];
+                          return (
+                            <button
+                              key={p.id}
+                              type="button"
+                              onClick={() => void handleLinkProvider(p.id)}
+                              className="glass-btn inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-white transition hover:border-white"
+                            >
+                              {Icon && <Icon className="h-4 w-4" />}
+                              Link {p.name}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Add a password (only when hasPassword is false) */}
+              {!serverUser.hasPassword && (
+                <div className="glass-panel rounded-2xl p-4">
+                  <h2 className="text-sm font-extrabold text-white">Add a password</h2>
+                  <p className="mt-1 text-xs text-white/80">
+                    Set a password so you can also sign in with email and password.
+                  </p>
+                  <form onSubmit={handleAddPassword} noValidate className="mt-3 space-y-2.5">
+                    <div className="relative">
+                      <input
+                        type={showNewPassword ? "text" : "password"}
+                        autoComplete="new-password"
+                        placeholder="At least 15 characters"
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        className={`${fieldClass} pr-11`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPassword((v) => !v)}
+                        aria-label={showNewPassword ? "Hide password" : "Show password"}
+                        aria-pressed={showNewPassword}
+                        className="absolute top-1/2 right-1.5 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-white/90 hover:bg-white/10"
+                      >
+                        <EyeIcon off={showNewPassword} className="h-4 w-4" />
+                      </button>
+                    </div>
+                    {pwError && (
+                      <p role="alert" className="text-xs font-semibold text-red-300">
+                        {pwError}
+                      </p>
+                    )}
+                    <button
+                      type="submit"
+                      disabled={pwBusy}
+                      className="h-10 rounded-xl bg-cyan-btn px-4 text-xs font-bold text-[#0b4468] transition hover:brightness-110 disabled:opacity-60"
+                    >
+                      {pwBusy ? "Saving…" : "Save password"}
+                    </button>
+                  </form>
+                </div>
+              )}
+
+              {/* Memberships */}
+              <div>
+                <h2 className="mb-2.5 text-sm font-extrabold tracking-wide text-white/90 uppercase">Organizations</h2>
+                {serverUser.memberships.length === 0 ? (
+                  <p className="glass-panel rounded-xl px-4 py-3 text-xs text-white/75">
+                    No company memberships yet.
+                  </p>
+                ) : (
+                  <div className="space-y-2">
+                    {serverUser.memberships.map((m) => (
+                      <div key={m.orgId} className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3">
+                        <div>
+                          <p className="text-sm font-bold text-white">{m.orgName}</p>
+                          <p className="text-xs text-white/75 capitalize">Role: {m.role}</p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-bold capitalize ${statusBadgeClass(m.status)}`}>
+                            {m.status}
+                          </span>
+                          {m.status === "active" && m.role === "admin" && (
+                            <Link
+                              href={`/org/${encodeURIComponent(m.orgId)}`}
+                              className="rounded-lg bg-cyan-btn px-3 py-1.5 text-xs font-bold text-[#0b4468] transition hover:brightness-110"
+                            >
+                              Manage
+                            </Link>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+          ) : demoUser ? (
+            /* Fallback view for legacy demo provider logins until server OAuth is live */
+            <div className="space-y-5">
+              <div className="flex items-center gap-4">
+                {demoUser.image ? (
+                  <Image
+                    src={demoUser.image}
+                    alt={`${demoUser.name} profile picture`}
+                    width={80}
+                    height={80}
+                    unoptimized
+                    referrerPolicy="no-referrer"
+                    className="h-14 w-14 shrink-0 rounded-full border-2 border-line object-cover"
+                  />
+                ) : (
+                  <div className="grid h-14 w-14 shrink-0 place-items-center rounded-full bg-gradient-to-b from-[#58e3f8] to-[#2f7bff] text-lg font-extrabold text-[#04203a]">
+                    {initials(demoUser.name)}
+                  </div>
+                )}
+                <div className="min-w-0">
+                  <p className="flex items-center gap-1.5 text-xs font-semibold text-white/75">
+                    <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
+                    Signed in ({providerName(demoUser.provider)})
+                  </p>
+                  <h1 className="truncate text-xl font-extrabold">{demoUser.name}</h1>
+                  <p className="truncate text-xs text-white/80">{demoUser.email ?? "No email shared"}</p>
+                </div>
+              </div>
+              <dl className="grid grid-cols-2 gap-3">
+                <div className="glass-panel rounded-xl px-4 py-3">
+                  <dt className="text-[0.65rem] font-semibold text-white/70 uppercase">Provider</dt>
+                  <dd className="mt-0.5 text-sm font-bold">{providerName(demoUser.provider)}</dd>
+                </div>
+                <div className="glass-panel rounded-xl px-4 py-3">
+                  <dt className="text-[0.65rem] font-semibold text-white/70 uppercase">Signed in at</dt>
+                  <dd className="mt-0.5 text-sm font-bold">{formatDate(demoUser.signedInAt)}</dd>
+                </div>
+              </dl>
+            </div>
+          ) : null}
         </section>
       </div>
+
+      <ReauthModal
+        open={reauthOpen}
+        onClose={() => {
+          setReauthOpen(false);
+          setPendingAction(null);
+        }}
+        hasPassword={serverUser?.hasPassword ?? false}
+        onConfirmed={() => {
+          const fn = pendingAction;
+          setPendingAction(null);
+          fn?.();
+        }}
+      />
     </main>
   );
 }

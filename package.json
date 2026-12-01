@@ -6,21 +6,27 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "test:qa": "node --env-file-if-exists=.env.local --test \"qa/**/*.test.mjs\""
   },
   "dependencies": {
     "@azure/msal-browser": "^5.30.0",
+    "@node-rs/argon2": "^2.2.2",
     "@types/three": "^0.187.0",
+    "jose": "^6.1.0",
     "next": "16.4.6",
     "next-auth": "^5.0.0-beta.32",
+    "nodemailer": "^8.0.11",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "simple-icons": "^16.39.0",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "tldts": "^7.6.4"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
+    "@types/node": "^24.19.4",
+    "@types/nodemailer": "^8.0.2",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^9",

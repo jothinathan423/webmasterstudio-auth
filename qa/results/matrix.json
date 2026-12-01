@@ -1,0 +1,133 @@
+{
+  "generatedAt": "2026-12-01T17:09:00+05:30",
+  "environment": "local (http://localhost:3000, SQLite, PWNED_CHECK=off)",
+  "command": "npm run test:qa",
+  "summary": {
+    "totalTests": 21,
+    "passed": 14,
+    "failed": 0,
+    "skipped": 7
+  },
+  "cases": [
+    {
+      "case": "01",
+      "file": "qa/matrix-01-personal-signup-signin.test.mjs",
+      "scenario": "Personal signup with a valid code, then a later sign-in",
+      "initialState": "Unauthenticated visitor, fresh personal email",
+      "observedLabel": "verifiedAs=\"email\"",
+      "serverPermission": "Authenticated personal session; hasPassword=true; memberships=[]; sign-in succeeds with domain case variant and rejects local-part case variant",
+      "result": "PASS",
+      "date": "2026-12-01"
+    },
+    {
+      "case": "02",
+      "file": "qa/matrix-02-code-errors-resend-race.test.mjs",
+      "scenario": "Wrong code, expired/invalidated code, resend, and simultaneous duplicate submission",
+      "initialState": "Pending personal enrollment with 6-digit code",
+      "observedLabel": "incorrect (attemptsLeft=4), too_soon (retryAfterSeconds>0), locked (429), expired (410 after change)",
+      "serverPermission": "Only 1 of 2 parallel valid submissions wins; 5 wrong attempts lock code; email/change invalidates prior code",
+      "result": "PASS",
+      "date": "2026-12-01"
+    },
+    {
+      "case": "03",
+      "file": "qa/matrix-03-purpose-and-address-binding.test.mjs",
+      "scenario": "Personal code submitted in work, reset, or different-address flow",
+      "initialState": "Pending personal, work, and other-address enrollments",
+      "observedLabel": "incorrect on work/other enrollment; invalid_token on recovery/reset; verifiedAs=\"email\" on original",
+      "serverPermission": "Target operations stay pending; original personal code remains valid only for its own enrollment and purpose",
+      "result": "PASS",
+      "date": "2026-12-01"
+    },
+    {
+      "case": "04",
+      "file": "qa/matrix-04-business-consumer-domain.test.mjs",
+      "scenario": "Free mailbox or Apple relay in business mode",
+      "initialState": "Unauthenticated visitor with gmail.com, outlook.com, icloud.com, or privaterelay.appleid.com",
+      "observedLabel": "422 consumer_domain (offers Personal email or separate work address)",
+      "serverPermission": "No enrollment created, no email sent, session remains unauthenticated",
+      "result": "PASS",
+      "date": "2026-12-01"
+    },
+    {
+      "case": "05",
+      "file": "qa/matrix-05-matched-work-unapproved.test.mjs",
+      "scenario": "Matched work inbox + verified domain, no approved membership",
+      "initialState": "Verified company domain with no invitation/approval for user",
+      "observedLabel": "Expected: verifiedAs=\"work_email\", company.state=\"awaiting_approval\"",
+      "serverPermission": "Expected: membership status=\"pending\", company endpoints return 403",
+      "result": "SKIPPED (needs /api/orgs/** PLANNED)",
+      "date": "2026-12-01"
+    },
+    {
+      "case": "06",
+      "file": "qa/matrix-06-unregistered-work-domain.test.mjs",
+      "scenario": "Valid work inbox on an unregistered company domain",
+      "initialState": "Unauthenticated visitor with work email on acme-corp.example",
+      "observedLabel": "verifiedAs=\"work_email\", company={state:\"domain_not_registered\", domain:\"acme-corp.example\"}",
+      "serverPermission": "Authenticated work session; email purpose=work, verifiedAt>0, memberships=[] (no company access)",
+      "result": "PASS",
+      "date": "2026-12-01"
+    },
+    {
+      "case": "07",
+      "file": "qa/matrix-07-invited-work-member.test.mjs",
+      "scenario": "Correct work inbox, verified exact domain, accepted invitation",
+      "initialState": "Verified domain + valid single-use invitation",
+      "observedLabel": "Expected: company.state=\"active\" with invited role",
+      "serverPermission": "Expected: active membership in invited org only; invitation reuse returns invalid_token",
+      "result": "SKIPPED (needs /api/orgs/** and /api/invitations/accept PLANNED)",
+      "date": "2026-12-01"
+    },
+    {
+      "case": "08",
+      "file": "qa/matrix-08-lookalike-and-subdomain.test.mjs",
+      "scenario": "Similar spelling, extra suffix, or unapproved subdomain",
+      "initialState": "Parent domain verified; user enrolls with unapproved subdomain",
+      "observedLabel": "Expected: company.state=\"no_match\"",
+      "serverPermission": "Expected: no membership or access to parent company",
+      "result": "SKIPPED (needs /api/orgs/** PLANNED)",
+      "date": "2026-12-01"
+    },
+    {
+      "case": "09",
+      "file": "qa/matrix-09-provider-email-collision.test.mjs",
+      "scenario": "New provider presents an existing user's email",
+      "initialState": "Existing password user; new OAuth login with same email",
+      "observedLabel": "Expected: error=link_required",
+      "serverPermission": "Expected: no auto-merge; requires authenticated + fresh session to link",
+      "result": "SKIPPED (needs /api/auth/oauth/* PLANNED)",
+      "date": "2026-12-01"
+    },
+    {
+      "case": "10",
+      "file": "qa/matrix-10-offboarding-and-email-change.test.mjs",
+      "scenario": "Work email changes or employee leaves Company A",
+      "initialState": "Active memberships in Company A and Company B",
+      "observedLabel": "Expected: Company A removed/suspended; Company B active",
+      "serverPermission": "Expected: next protected request to A returns 403; B remains accessible",
+      "result": "SKIPPED (needs /api/account/email/change/* and /api/orgs/** PLANNED)",
+      "date": "2026-12-01"
+    },
+    {
+      "case": "11",
+      "file": "qa/matrix-11-concurrency-and-replay.test.mjs",
+      "scenario": "Two browser tabs, interrupted connectivity or delayed callback",
+      "initialState": "Verified email enrollment (LIVE); OAuth callback/invitation (PLANNED)",
+      "observedLabel": "1 of 2 concurrent signup/complete wins; duplicate returns ok=false",
+      "serverPermission": "At most one user created for concurrent signup/complete; OAuth/invitation subtest skipped",
+      "result": "PASS (email) / SKIPPED (OAuth)",
+      "date": "2026-12-01"
+    },
+    {
+      "case": "12",
+      "file": "qa/matrix-12-password-recovery.test.mjs",
+      "scenario": "Forgot password for known, unknown, or provider-only address",
+      "initialState": "Registered password user with active session + unknown address",
+      "observedLabel": "{ok:true} identical for known and unknown; weak_password on reset preserves token",
+      "serverPermission": "Unknown gets no mail; reset is single-use, does not sign in, revokes old sessions; provider-only subtest skipped",
+      "result": "PASS (known/unknown) / SKIPPED (provider-only)",
+      "date": "2026-12-01"
+    }
+  ]
+}
