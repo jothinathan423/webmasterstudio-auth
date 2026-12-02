@@ -109,3 +109,38 @@ export function addressChangeNoticeMail(oldAddress: string, newAddress: string) 
     ),
   };
 }
+
+/** Sent to the nominated first administrator when the operator creates their company. */
+export function companySetupMail(link: string, orgNameRaw: string, domain: string, address: string) {
+  const orgName = oneLine(orgNameRaw);
+  const home = `${appUrl()}/`;
+  return {
+    subject: `Set up ${orgName} on WebMasterStudio`,
+    text:
+      `${orgName} has been set up on WebMasterStudio and ${address} is named as its first administrator.
+
+` +
+      `1. Go to ${home} and choose Business email.
+` +
+      `2. Sign up with ${address} and confirm the code we email to that inbox.
+` +
+      `3. Open the company set-up page: ${link}
+` +
+      `4. Add the DNS TXT record shown there for ${domain}, wait a few minutes, then click Check DNS.
+
+` +
+      `When the domain shows Verified you become the administrator and can invite your team. If you did not expect this email, ignore it: nothing happens until you complete these steps.`,
+    html: layout(
+      `Set up ${orgName}`,
+      `<p style="margin:0 0 12px"><b>${esc(orgName)}</b> has been set up on WebMasterStudio and <b>${esc(address)}</b> is named as its first administrator.</p>
+       <ol style="margin:0 0 16px;padding-left:20px;color:#1b2a4a">
+         <li>Open WebMasterStudio and choose <b>Business email</b>.</li>
+         <li>Sign up with <b>${esc(address)}</b> and confirm the code we email to that inbox.</li>
+         <li>Open the company set-up page with the button below.</li>
+         <li>Add the DNS TXT record shown there for <b>${esc(domain)}</b>, wait a few minutes, then click <b>Check DNS</b>.</li>
+       </ol>
+       <p style="margin:0 0 16px"><a href="${esc(link)}" style="background:#0a3cc0;color:#fff;padding:12px 20px;border-radius:10px;text-decoration:none;font-weight:600">Open company set-up</a></p>
+       <p style="margin:0;color:#4a6491;font-size:14px">When the domain shows Verified you become the administrator and can invite your team. If you did not expect this email, ignore it: nothing happens until you complete these steps.</p>`,
+    ),
+  };
+}

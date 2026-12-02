@@ -47,4 +47,31 @@
 ✓ Running next.config.ts took 50ms
 (node:29748) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 (Use `node --trace-warnings ...` to show where the warning was created)
-^C
+^C▲ Next.js 16.4.6
+- Local:         http://127.0.0.1:3001
+- Network:       http://127.0.0.1:3001
+✓ Ready in 168ms
+✓ Running next.config.ts took 36ms
+(node:4404) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+^C▲ Next.js 16.4.6
+- Local:         http://127.0.0.1:3001
+- Network:       http://127.0.0.1:3001
+✓ Ready in 404ms
+✓ Running next.config.ts took 86ms
+(node:33928) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+^C▲ Next.js 16.4.6
+- Local:         http://127.0.0.1:3001
+- Network:       http://127.0.0.1:3001
+✓ Ready in 527ms
+✓ Running next.config.ts took 109ms
+(node:27200) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+^C▲ Next.js 16.4.6
+- Local:         http://127.0.0.1:3001
+- Network:       http://127.0.0.1:3001
+✓ Ready in 490ms
+✓ Running next.config.ts took 47ms
+(node:32908) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)

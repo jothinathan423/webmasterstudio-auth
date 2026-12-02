@@ -23,6 +23,13 @@ export default function InvitePage() {
       if (params.toString().length > 0) {
         window.history.replaceState(null, "", "/invite");
       }
+      // Keep the link for this tab only, so the person can sign in or sign up and come straight back to it.
+      try {
+        if (urlToken.current) sessionStorage.setItem("wms_invite", urlToken.current);
+        else urlToken.current = sessionStorage.getItem("wms_invite");
+      } catch {
+        /* storage blocked: they will need to open the email link again after signing in */
+      }
     }
     const t = urlToken.current;
 
@@ -44,6 +51,13 @@ export default function InvitePage() {
     const res = await acceptInvitation(token);
     setBusy(false);
 
+    if (res.ok || res.code === "invalid_token") {
+      try {
+        sessionStorage.removeItem("wms_invite"); // used or no longer valid
+      } catch {
+        /* nothing to clear */
+      }
+    }
     if (!res.ok) {
       if (res.code === "unavailable") {
         // Never pretend an invitation was accepted: tell the truth and let the person retry.
@@ -92,13 +106,14 @@ export default function InvitePage() {
           ) : !signedIn ? (
             <div className="mt-4 space-y-4">
               <p className="text-sm text-white/85">
-                Sign in with your verified work account to accept this company invitation.
+                You were invited to join a company. Sign in, or create your account, using the work email this invitation
+                was sent to (choose <b>Business email</b>). You will come straight back here to accept it.
               </p>
               <Link
                 href="/"
                 className="flex h-11 w-full items-center justify-center rounded-xl bg-cyan-btn text-sm font-bold text-[#0b4468]"
               >
-                Sign in to continue
+                Sign in or create account
               </Link>
             </div>
           ) : result ? (

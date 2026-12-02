@@ -1,4 +1,5 @@
 import { parse } from "tldts";
+import { CONSUMER_DOMAINS } from "@/lib/consumer-domains";
 
 /**
  * BIZ-03. Which domains may be treated as a COMPANY domain?
@@ -8,13 +9,7 @@ import { parse } from "tldts";
  * The consumer list is a starting set; extend it as needed.
  */
 
-const CONSUMER = new Set([
-  "gmail.com", "googlemail.com", "outlook.com", "outlook.in", "hotmail.com", "hotmail.co.uk", "live.com", "msn.com", "passport.com",
-  "yahoo.com", "yahoo.co.uk", "yahoo.co.in", "ymail.com", "rocketmail.com", "icloud.com", "me.com", "mac.com", "aol.com",
-  "proton.me", "protonmail.com", "pm.me", "gmx.com", "gmx.net", "gmx.de", "mail.com", "zoho.com", "zohomail.com", "yandex.com", "yandex.ru",
-  "qq.com", "163.com", "126.com", "naver.com", "daum.net", "kakao.com", "hanmail.net", "line.me", "fastmail.com", "tutanota.com", "tuta.io",
-  "privaterelay.appleid.com", "icloud.com.cn",
-]);
+const CONSUMER = CONSUMER_DOMAINS;
 
 export type DomainKind = "company_candidate" | "consumer" | "public_suffix" | "invalid";
 

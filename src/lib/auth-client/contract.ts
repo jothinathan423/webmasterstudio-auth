@@ -74,6 +74,8 @@ export type ErrorCode =
   | "locked" // too many wrong attempts for this code
   | "too_soon" // resend before the delay ended (+ retryAfterSeconds)
   | "consumer_domain" // business mode with a free mailbox / Apple relay
+  | "company_domain" // personal mode with an address on a registered company's domain: use Business email
+  | "already_exists" // the operator tried to create a company that already exists
   | "weak_password" // + reason + message
   | "invalid_token" // reset / invitation token invalid, used or expired
   | "proof_expired" // took too long to choose a password after verifying the mailbox

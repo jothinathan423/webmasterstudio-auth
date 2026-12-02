@@ -46,6 +46,8 @@ function OrgAdminContent() {
   const [user, setUser] = useState<SessionUser | null>(null);
   const [tab, setTab] = useState<Tab>("domains");
   const [previewMode, setPreviewMode] = useState(false);
+  // The nominated first administrator has no membership yet; they may only add and verify the domain.
+  const [nominee, setNominee] = useState(false);
 
   const [domains, setDomains] = useState<OrgDomain[]>([]);
   const [members, setMembers] = useState<OrgMember[]>([]);
@@ -65,6 +67,7 @@ function OrgAdminContent() {
 
   const membership = user?.memberships.find((m) => m.orgId === orgId);
   const isAdmin = membership?.role === "admin" && membership?.status === "active";
+  const isNominee = nominee && !isAdmin;
 
   const loadData = useCallback(async () => {
     const [dRes, mRes, iRes] = await Promise.all([
@@ -141,6 +144,13 @@ function OrgAdminContent() {
       const m = session.user.memberships.find((item) => item.orgId === orgId);
       if (m?.role === "admin" && m?.status === "active") {
         await loadData();
+      } else {
+        // Not an administrator yet: the server still lets the nominated first administrator see the domains.
+        const d = await orgDomains(orgId);
+        if (active && d.ok) {
+          setNominee(true);
+          setDomains(d.domains);
+        }
       }
     })();
     return () => {
@@ -228,6 +238,19 @@ function OrgAdminContent() {
     setDomains((prev) => prev.map((d) => (d.id === domainId ? { ...d, status: res.status } : d)));
     if (res.status === "verified") {
       setNotice("Company domain verified.");
+      if (nominee) {
+        // The server may have just made this person the first administrator: refresh who they are.
+        const fresh = await getAuthSession();
+        if (fresh.authenticated) {
+          setUser(fresh.user);
+          const m = fresh.user.memberships.find((item) => item.orgId === orgId);
+          if (m?.role === "admin" && m?.status === "active") {
+            setNominee(false);
+            setNotice("Company domain verified. You are now the administrator of this company.");
+            await loadData();
+          }
+        }
+      }
     } else {
       setNotice(res.message ?? "Not found yet — DNS can take a while.");
     }
@@ -311,7 +334,7 @@ function OrgAdminContent() {
     }
     setInviteEmail("");
     await loadData();
-    setNotice(`Invitation sent to ${trimmed}.`);
+    setNotice(`Invitation emailed to ${trimmed}. The email has a link that works once and expires in 7 days.`);
   }
 
   async function onRevokeInvite(invitationId: string) {
@@ -356,7 +379,7 @@ function OrgAdminContent() {
         <section className="glass-card rounded-3xl p-5 backdrop-blur-md md:p-7" aria-labelledby={`${uid}-title`}>
           {!loaded ? (
             <p className="py-10 text-center text-sm font-semibold text-white/80">Checking permissions…</p>
-          ) : !isAdmin ? (
+          ) : !isAdmin && !isNominee ? (
             <div className="space-y-4">
               <h1 id={`${uid}-title`} className="text-xl font-extrabold text-white">
                 Administrator access required
@@ -375,9 +398,9 @@ function OrgAdminContent() {
             <div className="space-y-5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-semibold text-sky-200 uppercase">Organization admin</p>
+                  <p className="text-xs font-semibold text-sky-200 uppercase">{isNominee ? "Company set-up" : "Organization admin"}</p>
                   <h1 id={`${uid}-title`} className="text-2xl font-extrabold tracking-[-0.03em] text-white">
-                    {membership.orgName}
+                    {membership?.orgName ?? domains[0]?.domain ?? "Your company"}
                   </h1>
                 </div>
                 {previewMode && (
@@ -388,8 +411,18 @@ function OrgAdminContent() {
               </div>
 
               {/* Tabs */}
-              <div role="tablist" aria-label="Organization sections" className="grid grid-cols-3 gap-1 rounded-xl border border-line/60 bg-[#07193f]/80 p-1">
-                {(["domains", "members", "invitations"] as const).map((t) => (
+              {isNominee && (
+                <p className="glass-panel rounded-xl px-4 py-3 text-xs font-semibold text-sky-100">
+                  You are the nominated first administrator. Add the DNS record shown below at your domain provider, then
+                  click Check DNS. When the domain is verified you become the administrator and can invite people.
+                </p>
+              )}
+              <div
+                role="tablist"
+                aria-label="Organization sections"
+                className={`grid gap-1 rounded-xl border border-line/60 bg-[#07193f]/80 p-1 ${isNominee ? "grid-cols-1" : "grid-cols-3"}`}
+              >
+                {(isNominee ? (["domains"] as const) : (["domains", "members", "invitations"] as const)).map((t) => (
                   <button
                     key={t}
                     type="button"

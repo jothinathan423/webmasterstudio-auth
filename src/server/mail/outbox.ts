@@ -15,7 +15,7 @@ import { isProd } from "../config";
  * aligned (and the sender registered with Apple's private relay).
  */
 
-export type MailKind = "verify_code" | "account_exists" | "password_reset" | "password_changed" | "invitation" | "address_change_code" | "address_changed_notice";
+export type MailKind = "verify_code" | "account_exists" | "password_reset" | "password_changed" | "invitation" | "company_setup" | "address_change_code" | "address_changed_notice";
 
 export type Mail = {
   kind: MailKind;

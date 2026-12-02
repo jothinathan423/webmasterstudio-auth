@@ -2,6 +2,8 @@ import crypto from "node:crypto";
 import { assertSameOrigin, clientIp, json, readJson } from "../http";
 import { csrfValid, getSession, isFresh, type SessionInfo } from "./session";
 import { orgAccess, type OrgAccess } from "./orgs";
+import { ipHash, rateLimit } from "./security";
+import { operatorConfigured, operatorSignedIn } from "./operator";
 
 /** Wrappers that give every route the same safety checks and error handling. */
 
@@ -20,6 +22,8 @@ const STATUS: Record<string, number> = {
   invalid_token: 400,
   weak_password: 422,
   consumer_domain: 422,
+  company_domain: 422,
+  already_exists: 409,
   not_found: 404,
   unavailable: 503,
 };
@@ -115,11 +119,29 @@ export function orgRoute(
 export function opsRoute(handler: (args: { body: Record<string, unknown>; params: Params }) => Promise<Result | Record<string, unknown>> | Result | Record<string, unknown>, opts: { write?: boolean } = {}) {
   return async (req: Request, route: { params: Promise<Params> }) => {
     const token = process.env.OPS_API_TOKEN;
-    if (!token || token.length < 24) return json({ ok: false, code: "not_found" }, 404);
-    const supplied = req.headers.get("x-ops-token") ?? "";
-    const a = crypto.createHash("sha256").update(supplied).digest();
-    const b = crypto.createHash("sha256").update(token).digest();
-    if (!crypto.timingSafeEqual(a, b)) return json({ ok: false, code: "forbidden" }, 403);
+    const tokenOn = Boolean(token) && (token as string).length >= 24;
+    if (!tokenOn && !operatorConfigured()) return json({ ok: false, code: "not_found" }, 404);
+    // Slow down anyone guessing credentials (counted per source, whatever they send).
+    const limited = rateLimit(`ops:${ipHash(clientIp(req))}`, { limit: 120, windowMs: 15 * 60_000 });
+    if (!limited.allowed) return json({ ok: false, code: "rate_limited", retryAfterSeconds: Math.ceil(limited.retryAfterMs / 1000) }, 429);
+
+    // Two ways in: the x-ops-token header (scripts), or the operator's signed-in cookie (the operator screen).
+    const supplied = req.headers.get("x-ops-token");
+    let allowed = false;
+    if (supplied !== null) {
+      if (!tokenOn) return json({ ok: false, code: "forbidden" }, 403);
+      const a = crypto.createHash("sha256").update(supplied).digest();
+      const b = crypto.createHash("sha256").update(token as string).digest();
+      allowed = crypto.timingSafeEqual(a, b);
+    } else if (await operatorSignedIn()) {
+      // A cookie is sent by the browser on its own, so state-changing calls also need the same-origin checks.
+      if (opts.write) {
+        const blocked = assertSameOrigin(req);
+        if (blocked) return blocked;
+      }
+      allowed = true;
+    }
+    if (!allowed) return json({ ok: false, code: "forbidden" }, 403);
     try {
       if (opts.write) {
         const type = req.headers.get("content-type") ?? "";

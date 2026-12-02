@@ -113,8 +113,8 @@ export function recheckUserMemberships(userId: string): number {
 /* ------------------------------------------------------------------ */
 
 export function createOrganization(input: { name: string; domain: string; nomineeEmail: string }):
-  | { ok: true; orgId: string; domain: OrgDomain }
-  | { ok: false; code: "bad_request" | "consumer_domain"; message: string } {
+  | { ok: true; orgId: string; domain: OrgDomain; nomineeEmail: string; orgName: string }
+  | { ok: false; code: "bad_request" | "consumer_domain" | "already_exists"; message: string } {
   // Strip control characters and line/paragraph separators (they could break email headers).
   const name = input.name.replace(/[\p{Cc}\p{Zl}\p{Zp}]+/gu, " ").trim().slice(0, 120);
   const domain = normalizeDomain(input.domain);
@@ -122,6 +122,20 @@ export function createOrganization(input: { name: string; domain: string; nomine
   if (!name || !domain || !nominee) return { ok: false, code: "bad_request", message: "Name, domain and nominee email are required." };
   if (classifyDomain(domain) !== "company_candidate") return { ok: false, code: "consumer_domain", message: "That domain cannot be a company domain." };
   if (nominee.domain !== domain) return { ok: false, code: "bad_request", message: "The nominee's work address must be on the company domain." };
+
+  // One company per domain: say so clearly instead of creating a second, competing claim.
+  const taken = one<{ name: string; status: string }>(
+    `SELECT o.name, o.status FROM organization_domains d JOIN organizations o ON o.id = d.org_id
+      WHERE d.domain_key = ? AND d.status IN ('pending','verified','review') AND o.status IN ('pending','active') LIMIT 1`,
+    domain,
+  );
+  if (taken) {
+    return {
+      ok: false,
+      code: "already_exists",
+      message: `A company already exists for ${domain}: "${taken.name}" (${taken.status}). Open it from the list instead of creating it again.`,
+    };
+  }
 
   const t = now();
   const orgId = newId();
@@ -138,7 +152,7 @@ export function createOrganization(input: { name: string; domain: string; nomine
     audit("org_created", { ref: orgId, meta: { domain } });
   });
   const d = listDomains(orgId)[0];
-  return { ok: true, orgId, domain: d };
+  return { ok: true, orgId, domain: d, nomineeEmail: nominee.address, orgName: name };
 }
 
 /** Grants the first administrator role ONLY when designation + work mailbox + verified domain all hold. */

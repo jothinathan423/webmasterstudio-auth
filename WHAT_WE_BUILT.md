@@ -97,7 +97,7 @@ flowchart LR
 | **Return-to protection** | Only local paths allowed | After sign-in | Blocks `//`, `/api`, backslashes and control characters |
 | **Company domain proof** | DNS **TXT** record `_webmasterstudio-verify.<domain>` with value `wms-verify=<32 random hex>` | Company set-up | Value is unique per organization and domain, expires in 7 days. A value copied from another organization fails |
 | **Company domain rules** | Public Suffix List (`tldts`) + consumer-mailbox list | Business mode | Rejects `gmail.com`, `outlook.com`, `icloud.com`, Apple private relay, public suffixes. Lookalike domains and unapproved subdomains do not match |
-| **Operator actions** | Shared secret in `x-ops-token` header, constant-time check | Creating organizations, suspending or approving domains | Used by our own onboarding operator, not by customers |
+| **Operator actions** | Operator user name + password (Argon2id hash in the server settings, never the password), then a signed HttpOnly `SameSite=Strict` cookie valid for 1 hour (HMAC-SHA-256). Scripts can still use the shared secret in the `x-ops-token` header | Creating organizations, suspending or approving domains | Used by our own onboarding team, not by customers. Sign-in is limited to 8 tries per 15 minutes per source, state-changing calls also pass the same-origin check, and the screen is not indexed |
 | **Email delivery** | Queue table with a unique `dedupe_key`, up to 5 attempts | All mail | Retrying a queued message cannot create a second code |
 | **Audit trail** | `audit_events` table, redacted | About 35 event types | No passwords, codes, reset links, session IDs or provider tokens are written |
 | **Database safety** | WAL journal, foreign keys on, 5 s busy timeout, migrations applied at open | SQLite | Atomic changes use `BEGIN IMMEDIATE` and no `await` inside a transaction |
@@ -369,7 +369,7 @@ sequenceDiagram
     participant S as Server
     participant D as Company DNS
 
-    OP->>S: Create organization (name, domain, nominee email) with x-ops-token
+    OP->>S: Create organization on the Operator screen (name, domain, nominee email)
     S-->>OP: Organization pending, nobody is administrator yet
     AD->>S: Signs up with the work email, confirms the code
     AD->>S: Adds domain on the company page
@@ -389,6 +389,101 @@ sequenceDiagram
 ```
 
 Offboarding: when a member is removed, a domain is suspended, or a work address is removed, the server re-checks the affected memberships. The person loses that company on the next protected request, even in an already-open session. Their personal account and other companies are untouched.
+
+### 4.6a Company onboarding as a story: SoftSuave joins (step by step)
+
+Characters: **us** (the operator who runs WebMasterStudio), **Jothi** (SoftSuave's first administrator, `jothi@softsuave.org`) and **Priya** (a colleague, `priya@softsuave.org`).
+
+| Step | Who | Where | What happens |
+|---|---|---|---|
+| 1 | Operator | The **Operator screen** at `/operator` (user name and password; not linked from any public page) | We type the company name, domain and administrator email and click **Create company**. The screen shows the setup link and a ready message to send. We create the company "SoftSuave" with the domain `softsuave.org` and name Jothi as first administrator. We send Jothi the link `/org/<company id>`. Nobody has any power yet |
+| 2 | Jothi | Home page, **Business email** | He enters `jothi@softsuave.org`, receives a 6-digit code in that inbox, types it and sets a password. The app shows **Work email verified** |
+| 3 | Jothi | The company link | He sees **Company set-up** with the domain and a DNS TXT record (name `_webmasterstudio-verify.softsuave.org`, value `wms-verify=<random>`) |
+| 4 | Jothi or whoever manages the domain's DNS (GoDaddy for softsuave.org) | DNS provider, then **Check DNS** | The record is added (Name field only `_webmasterstudio-verify`). Jothi clicks **Check DNS**. The status becomes **verified** and Jothi becomes the administrator |
+| 5 | Jothi (administrator) | Same page, now with **Members** and **Invitations** tabs | He types `priya@softsuave.org`, picks a role and sends the invitation |
+| 6 | Priya | Her inbox, then the sign-up page | She gets an email with a link, signs up in Business mode with that exact email, verifies the code and opens the invite link |
+| 7 | Priya | Dashboard | The invitation is accepted once. The dashboard lists SoftSuave with her role |
+
+```mermaid
+flowchart TD
+    A["Operator creates SoftSuave and names Jothi as first administrator"] --> B["Jothi signs up in Business mode with his work email"]
+    B --> C["Code arrives in his inbox: Work email verified"]
+    C --> D["Jothi opens the company page: Company set-up"]
+    D --> E["Domain owner adds the TXT record in DNS"]
+    E --> F["Jothi clicks Check DNS"]
+    F --> G{"Record found?"}
+    G -- "not yet, try again later" --> E
+    G -- yes --> H["Domain verified: Jothi becomes administrator"]
+    H --> I["Dashboard shows: You are an administrator of SoftSuave, Open admin panel"]
+    I --> J["Jothi invites Priya by email, with a role"]
+    J --> K["Priya signs up in Business mode and verifies her work email"]
+    K --> L["Priya opens the invite link"]
+    L --> M["Priya is a member of SoftSuave"]
+```
+
+What the invitation checks (all must be true): the link is valid, unused, not cancelled and not expired (7 days); the person's verified work email is exactly the invited address; the company's domain is verified; the company is active.
+
+**The invitation email.** When an administrator sends an invitation, the server emails the invited address straight away (through the mail queue, so a retry never sends a second link):
+
+- Subject: "You are invited to <company> on WebMasterStudio".
+- Body: who invited them, the company and role, and an **Accept invitation** button. The link looks like `https://webmaster-demo.duckdns.org/invite?token=<random>`.
+- The link works once, expires in 7 days, and only the invited address can use it. Only a hash of the token is stored. Sending a new invitation to the same address cancels the older one.
+- The administrator sees: "Invitation emailed to <address>. The email has a link that works once and expires in 7 days."
+- The address must be on a domain the company has already verified.
+
+What the invited person does with the link: if they are signed out, the invite page keeps the link in that browser tab only (session storage), sends them to sign in or create an account with Business email, and brings them back to the invite page automatically. They then click **Accept invitation**. The saved link is removed once it is used or found invalid.
+
+What other people get:
+
+| Person | Result |
+|---|---|
+| Has an `@softsuave.org` email but was not invited | Work email verified, **Awaiting company approval**, no access |
+| Uses Gmail or Outlook in Business mode | Offered Personal mode or a separate work email |
+| Uses a look-alike domain (`softsuave.com`, `soft-suave.org`) | No match, no access |
+| Someone else opens Priya's invitation | Refused. It only works for the invited email |
+
+Why each part exists: the **email code** proves the mailbox, the **DNS record** proves the company owns the domain, **naming the nominee** stops strangers claiming administrator, and the **invitation** stops people with the right email ending from joining. All of them are needed.
+
+Screens involved: the company page (`src/app/org/[orgId]`) works for the nominee before verification (Domains tab only) and for administrators afterwards. The dashboard shows an **Open admin panel** banner and button to every active company administrator.
+
+**Demo shortcut.** Real domain proof needs access to the company's DNS. For demos, `deploy/demo-verify-company.mjs <domain>` marks a company's domain as verified and activates its nominated administrator, doing exactly what the app does after a successful Check DNS but without the DNS lookup. It writes `demo: true` into the audit log. Never use it for a real customer. SoftSuave (`softsuave.org`) was marked verified this way in the demo database, so `jothinathan.n@softsuave.org` is an active administrator and can invite people.
+
+### 4.6b Operator (super admin) screen
+
+The operator screen is how our onboarding team creates a company. It replaces the old command.
+
+- **Address:** `https://webmaster-demo.duckdns.org/operator`. It is not linked from any public page and is hidden from search engines.
+- **Sign-in:** the operator user name and password from the server settings (`OPERATOR_USERNAME` and `OPERATOR_PASSWORD_HASH_B64` in `.env.local`). Only an Argon2id hash is stored. Set or change them with `node deploy\set-operator-password.mjs <username> <password>`, then redeploy.
+- **After sign-in** the server sets a signed, HttpOnly, `SameSite=Strict` cookie (`__Host-` prefix in production) valid for one hour. Sign-in allows 8 tries per 15 minutes per source, and every state-changing call also passes the same-origin check.
+- **What the screen does:** create a company (name, domain, first administrator's work email), show the setup link with **Copy link** and **Copy a ready message to send**, and list every company with its company status, domain status and **Copy setup link**.
+- **What it never does:** give anybody access. A company it creates stays **pending** until the nominated person verifies their work email and the domain is proved with DNS.
+
+```mermaid
+flowchart LR
+    A["Operator opens /operator"] --> B{"Signed in?"}
+    B -- no --> C["User name and password"]
+    C --> D{"Correct? (rate limited)"}
+    D -- no --> C
+    D -- yes --> E["Signed cookie, 1 hour"]
+    B -- yes --> E
+    E --> F["Create company: name, domain, first administrator's email"]
+    F --> G["Company is PENDING, no access for anyone"]
+    G --> H["Operator copies the setup link or ready message"]
+    H --> I["Sent to the first administrator, who continues with section 4.6a"]
+```
+
+Example: company **Acme** (`acme.com`), first administrator **Ravi** (`ravi@acme.com`), colleague **Meena** (`meena@acme.com`).
+
+1. The operator creates Acme on `/operator` and sends Ravi the setup link.
+2. Ravi signs up in Business mode with `ravi@acme.com` and confirms the 6-digit code.
+3. Ravi opens the setup link, adds the TXT record `_webmasterstudio-verify.acme.com` at his DNS provider, and clicks **Check DNS**.
+4. When the domain is **verified**, Ravi becomes administrator. His dashboard shows **Open admin panel**.
+5. Ravi invites Meena. She signs up in Business mode with `meena@acme.com`, confirms the code and opens the invitation link.
+6. Meena is a member of Acme only.
+
+Checked on the live site on 2 December 2026: the page loads; signing in with a wrong password gives 401 and the right one gives 200; the company list needs the sign-in (403 without it); sign-out removes access. The live data holds one company, SoftSuave (`softsuave.org`), already marked verified for the demo.
+
+**Open decision.** Today a person from a company whose domain is **not** registered or verified can still create an account in Business mode. They see "Work email verified" and "domain not registered yet", and they get no company access. The brief allows this (acceptance case 06). If the owner prefers that such people cannot create an account at all, Business sign-up can instead refuse an unregistered company domain and point the person to Personal email or to their administrator.
 
 ### 4.7 Change an email address (MAIL-06)
 
@@ -453,6 +548,7 @@ In development there is no SMTP: mails are kept in the table and can be read at 
 | Company page | Domains and DNS record, Check DNS, invitations, members and roles |
 | Invite page | Accepts an invitation link while signed in |
 | Dashboard | Shows who is signed in, session details and company memberships |
+| Operator screen (`/operator`) | For our onboarding team only. Sign in with the operator user name and password, create a company (name, domain, first administrator's email), copy the setup link or a ready message, and see all companies with their status. Hidden from search engines |
 
 The page is sized in `rem` units and the root text size follows the window, so the card scales to fit the screen without scrolling on desktop. Phones use a stacked layout.
 
@@ -481,6 +577,8 @@ Scripts in `deploy/`:
 | `setup-iis.ps1` | One-time: IIS site, proxy, firewall rule, start-up task |
 | `setup-https.ps1` | One-time (renew every ~60 days): certificate, port 443 binding, switch the app to https |
 | `redeploy.ps1` | After any code change: stop, build, start |
+| `set-operator-password.mjs` | Sets or changes the operator user name and password (stores only the hash in `.env.local`) |
+| `demo-verify-company.mjs` | Demo only: marks a company's domain verified and activates its first administrator without real DNS |
 | `start-prod.cmd` | What the scheduled task runs |
 
 ---
@@ -501,6 +599,8 @@ Scripts in `deploy/`:
 The 12 acceptance cases are built into the app. Automated checks exist in `qa/`, and the latest recorded run is in `docs/QA_RESULTS.md`.
 
 Known gaps and next steps:
+
+0. The operator screen has one shared operator account. Later: several named operators, an audit of who created which company, and emailing the setup link to the administrator automatically.
 
 1. Missing-email path for Discord, GitLab and Microsoft (ask the person for an address instead of stopping at `no_email`).
 2. Connect the `provider_registry` table so owners, scopes and feature flags are managed in the app.

@@ -66,7 +66,7 @@ type Ctx = { ip: string; userAgent?: string | null };
 /* Email verification journey                                          */
 /* ------------------------------------------------------------------ */
 
-export async function startEmailJourney(input: { email: string; mode: EmailMode } & Ctx): Promise<EmailStartResponse> {
+export async function startEmailJourney(input: { email: string; mode: EmailMode; strictMode?: boolean } & Ctx): Promise<EmailStartResponse> {
   const parsed = parseEmail(input.email);
   if (!parsed) return { ok: false, code: "bad_request", message: "Enter a valid email address." };
   const mode: EmailMode = input.mode === "business" ? "business" : "personal";
@@ -78,6 +78,23 @@ export async function startEmailJourney(input: { email: string; mode: EmailMode 
         ok: false,
         code: "consumer_domain",
         message: "This looks like a personal mailbox. Use Personal email, or enter your separate work address.",
+      };
+    }
+  }
+
+  // Personal mode is for personal mailboxes. An address on a registered company's domain belongs in Business mode
+  // (an unregistered custom domain is still fine here). Only the sign-up screen asks for this check.
+  if (mode === "personal" && input.strictMode) {
+    const company = one<{ name: string }>(
+      `SELECT o.name FROM organization_domains d JOIN organizations o ON o.id = d.org_id
+        WHERE d.domain_key = ? AND d.status = 'verified' AND o.status = 'active' LIMIT 1`,
+      parsed.domain,
+    );
+    if (company) {
+      return {
+        ok: false,
+        code: "company_domain",
+        message: `${parsed.domain} is a company address (${company.name}). Choose Business email to use it.`,
       };
     }
   }

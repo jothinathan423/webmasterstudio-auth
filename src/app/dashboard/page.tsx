@@ -113,6 +113,15 @@ export default function DashboardPage() {
   const loadSession = useCallback(async () => {
     const srv = await getAuthSession();
     if (srv.authenticated) {
+      // The person opened an invitation link before signing in: take them back to it now that they are signed in.
+      try {
+        if (sessionStorage.getItem("wms_invite")) {
+          router.replace("/invite");
+          return;
+        }
+      } catch {
+        /* storage blocked: they can open the email link again */
+      }
       setServerUser(srv.user);
       setSessionMeta(srv.session);
       setDemoUser(null);
@@ -382,6 +391,23 @@ export default function DashboardPage() {
                 </div>
               </div>
 
+              {/* Shortcut for company administrators */}
+              {serverUser.memberships
+                .filter((m) => m.status === "active" && m.role === "admin")
+                .map((m) => (
+                  <div key={`admin-${m.orgId}`} className="glass-panel flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-3">
+                    <p className="text-sm font-semibold text-white">
+                      You are an administrator of <span className="font-extrabold">{m.orgName}</span>.
+                    </p>
+                    <Link
+                      href={`/org/${encodeURIComponent(m.orgId)}`}
+                      className="rounded-lg bg-cyan-btn px-4 py-2 text-xs font-bold text-[#0b4468] transition hover:brightness-110"
+                    >
+                      Open admin panel
+                    </Link>
+                  </div>
+                ))}
+
               {actionNotice && (
                 <p role="status" className="glass-panel rounded-xl px-4 py-2.5 text-xs font-semibold text-emerald-200">
                   {actionNotice}
@@ -634,7 +660,7 @@ export default function DashboardPage() {
                               href={`/org/${encodeURIComponent(m.orgId)}`}
                               className="rounded-lg bg-cyan-btn px-3 py-1.5 text-xs font-bold text-[#0b4468] transition hover:brightness-110"
                             >
-                              Manage
+                              Open admin panel
                             </Link>
                           )}
                         </div>
