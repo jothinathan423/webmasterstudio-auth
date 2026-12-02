@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { all, newId, now, one, run } from "../db";
-import { isProd, SESSION } from "../config";
+import { secureCookies, SESSION } from "../config";
 import { ipHash, randomToken, safeEqualHex, sha256 } from "./security";
 
 /**
@@ -14,7 +14,7 @@ import { ipHash, randomToken, safeEqualHex, sha256 } from "./security";
  *  - state-changing requests from a signed-in browser also need the CSRF token
  */
 
-const COOKIE = isProd ? "__Host-wms_session" : "wms_session";
+const COOKIE = secureCookies ? "__Host-wms_session" : "wms_session";
 
 export type SessionInfo = {
   id: string;
@@ -73,7 +73,7 @@ export async function createSession(args: {
   const jar = await cookies();
   jar.set(COOKIE, token, {
     httpOnly: true,
-    secure: isProd,
+    secure: secureCookies,
     sameSite: "lax",
     path: "/",
     // "Remember me" = a persistent cookie for the approved lifetime only; otherwise a browser-session cookie.

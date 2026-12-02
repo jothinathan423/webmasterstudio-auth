@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import { json } from "@/server/http";
 import { ADAPTERS } from "@/server/oauth/providers";
 import { isConfigured } from "@/server/oauth/config";
@@ -8,6 +9,7 @@ import { isConfigured } from "@/server/oauth/config";
  * (OAUTH_<NAME>_CLIENT_ID / OAUTH_<NAME>_CLIENT_SECRET). Later this is driven by provider_registry.
  */
 export async function GET() {
+  await connection(); // read the settings on every request, not once at build time
   return json({
     ok: true,
     providers: Object.values(ADAPTERS)

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { useCallback, useEffect, useId, useState, type FormEvent } from "react";
+import { Suspense, useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import {
   getAuthSession,
   orgAddDomain,
@@ -27,7 +27,16 @@ const fieldClass =
   "glass-field h-10 w-full rounded-xl px-3.5 text-sm font-medium text-white placeholder:text-[#9db4de] " +
   "outline-none transition focus:border-sky-glow focus:ring-4 focus:ring-sky-glow/25";
 
+/** The URL is only known at request time, so the page streams in behind a Suspense boundary (required for a production build). */
 export default function OrgAdminPage() {
+  return (
+    <Suspense fallback={null}>
+      <OrgAdminContent />
+    </Suspense>
+  );
+}
+
+function OrgAdminContent() {
   const params = useParams<{ orgId: string }>();
   const orgId = params.orgId;
   const router = useRouter();

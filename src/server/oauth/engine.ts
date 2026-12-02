@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import { cookies } from "next/headers";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 import type { EmailMode } from "@/lib/auth-client/contract";
-import { isProd } from "../config";
+import { secureCookies } from "../config";
 import { newId, now, one, run } from "../db";
 import { maskEmail, parseEmail } from "../auth/email-address";
 import { audit, ipHash, randomToken, rateLimit, safeEqualHex, sha256 } from "../auth/security";
@@ -24,7 +24,7 @@ import type { ProviderAdapter, ProviderProfile } from "./types";
  *    (link_required), new people prove the address with an emailed code
  */
 
-const BIND_COOKIE = isProd ? "__Host-wms_oauth" : "wms_oauth";
+const BIND_COOKIE = secureCookies ? "__Host-wms_oauth" : "wms_oauth";
 const TX_TTL_MS = 10 * 60_000;
 const PENDING_TTL_MS = 60 * 60_000;
 const HTTP_TIMEOUT_MS = 10_000;
@@ -79,7 +79,7 @@ export async function beginAuthorization(args: {
     args.remember ? 1 : 0,
   );
 
-  (await cookies()).set(BIND_COOKIE, binding, { httpOnly: true, secure: isProd, sameSite: "lax", path: "/", maxAge: Math.floor(TX_TTL_MS / 1000) });
+  (await cookies()).set(BIND_COOKIE, binding, { httpOnly: true, secure: secureCookies, sameSite: "lax", path: "/", maxAge: Math.floor(TX_TTL_MS / 1000) });
 
   const url = new URL(args.adapter.authorizeUrl);
   const q = url.searchParams;

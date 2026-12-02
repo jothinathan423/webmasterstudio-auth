@@ -38,6 +38,13 @@ export const PASSWORD = { min: 15, max: 256 } as const;
 
 export const isProd = process.env.NODE_ENV === "production";
 
+/**
+ * Cookies are Secure (and use the __Host- prefix) in production. Browsers refuse Secure cookies over plain
+ * http://, so a demo on a private network without a certificate needs INSECURE_COOKIES=1. Never set it on a real
+ * deployment: use HTTPS instead.
+ */
+export const secureCookies = isProd && process.env.INSECURE_COOKIES !== "1";
+
 /** Server-only secret used for keyed digests (codes, ip hashes). */
 export function secret(): string {
   const value = process.env.AUTH_SECRET;
