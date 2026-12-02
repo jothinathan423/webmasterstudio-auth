@@ -13,7 +13,7 @@ type Props = {
 };
 
 const fieldClass =
-  "glass-field h-11 w-full rounded-xl px-3.5 text-sm font-medium text-white placeholder:text-[#9db4de] " +
+  "glass-field h-12 w-full rounded-xl px-3.5 text-base font-medium text-white placeholder:text-[#9db4de] " +
   "outline-none transition focus:border-sky-glow focus:ring-4 focus:ring-sky-glow/25 aria-[invalid=true]:border-red-400";
 
 export function ReauthModal({ open, onClose, hasPassword, onConfirmed }: Props) {
@@ -63,7 +63,7 @@ export function ReauthModal({ open, onClose, hasPassword, onConfirmed }: Props) 
   return (
     <Modal open={open} onClose={onClose} titleId={titleId}>
       <div className="flex items-start justify-between gap-3">
-        <h2 id={titleId} className="text-xl font-extrabold tracking-[-0.02em] text-white">
+        <h2 id={titleId} className="text-2xl font-extrabold tracking-[-0.02em] text-white">
           Please confirm it&apos;s you
         </h2>
         <button
@@ -78,11 +78,11 @@ export function ReauthModal({ open, onClose, hasPassword, onConfirmed }: Props) 
 
       {hasPassword ? (
         <form onSubmit={onSubmit} noValidate className="mt-4 space-y-3">
-          <p className="text-xs leading-relaxed text-white/85">
+          <p className="text-sm leading-relaxed text-white/85">
             For your security, confirm your password before making this change.
           </p>
           <div>
-            <label htmlFor={`${uid}-pw`} className="mb-1 block text-xs font-semibold">
+            <label htmlFor={`${uid}-pw`} className="mb-1 block text-sm font-semibold">
               Current password
             </label>
             <div className="relative">
@@ -109,7 +109,7 @@ export function ReauthModal({ open, onClose, hasPassword, onConfirmed }: Props) 
           </div>
 
           {error && (
-            <p id={`${uid}-err`} role="alert" className="rounded-xl border border-red-400/40 bg-red-950/40 p-3 text-xs font-semibold text-red-200">
+            <p id={`${uid}-err`} role="alert" className="rounded-xl border border-red-400/40 bg-red-950/40 p-3 text-sm font-semibold text-red-200">
               {error}
             </p>
           )}
@@ -117,20 +117,20 @@ export function ReauthModal({ open, onClose, hasPassword, onConfirmed }: Props) 
           <button
             type="submit"
             disabled={busy}
-            className="h-11 w-full rounded-xl bg-cyan-btn text-sm font-bold text-[#0b4468] transition hover:brightness-110 disabled:opacity-60"
+            className="h-12 w-full rounded-xl bg-cyan-btn text-base font-bold text-[#0b4468] transition hover:brightness-110 disabled:opacity-60"
           >
             {busy ? "Confirming…" : "Confirm"}
           </button>
         </form>
       ) : (
         <div className="mt-4 space-y-4">
-          <p className="text-xs leading-relaxed text-white/85">
+          <p className="text-sm leading-relaxed text-white/85">
             Your session needs a fresh sign-in before you can make this sensitive change. Please sign out and sign in again with your connected provider.
           </p>
           <button
             type="button"
             onClick={onClose}
-            className="h-11 w-full rounded-xl bg-cyan-btn text-sm font-bold text-[#0b4468] transition hover:brightness-110"
+            className="h-12 w-full rounded-xl bg-cyan-btn text-base font-bold text-[#0b4468] transition hover:brightness-110"
           >
             Got it
           </button>

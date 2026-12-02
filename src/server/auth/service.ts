@@ -89,6 +89,13 @@ export async function startEmailJourney(input: { email: string; mode: EmailMode 
   let enrollmentId: string;
   try {
     enrollmentId = tx(() => {
+      // An unfinished attempt that has timed out must not keep the address "taken" (the unique index counts it).
+      run(
+        "UPDATE enrollments SET status = 'abandoned' WHERE address_key = ? AND mode = ? AND status IN ('pending','verified') AND expires_at <= ?",
+        parsed.key,
+        mode,
+        t,
+      );
       const open = one<{ id: string; status: string }>(
         `SELECT id, status FROM enrollments
           WHERE address_key = ? AND mode = ? AND status IN ('pending','verified','blocked') AND expires_at > ?

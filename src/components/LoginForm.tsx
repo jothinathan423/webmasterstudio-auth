@@ -218,7 +218,7 @@ export function LoginForm() {
     <>
       <section
         aria-labelledby={`${uid}-title`}
-        className="glass-card relative z-10 grid gap-4 rounded-3xl p-4 backdrop-blur-md md:grid-cols-[1fr_1px_1fr] md:gap-7 md:p-7"
+        className="glass-card relative z-10 grid gap-4 rounded-3xl p-4 backdrop-blur-md md:grid-cols-[1fr_1px_1fr] md:gap-7 md:p-7 xl:grid-cols-[4fr_1px_5.4fr] xl:px-12 xl:py-6"
       >
         {/* Left: email + password */}
         <form onSubmit={onSubmit} noValidate className="min-w-0">

@@ -26,7 +26,7 @@ export function LogoMark({ className }: { className?: string }) {
       height={260}
       alt="WebMasterStudio logo"
       decoding="async"
-      className={`inline-block aspect-[1.85/1] w-auto shrink-0 drop-shadow-[0_0_10px_rgba(70,150,255,0.55)] ${className ?? "h-7 md:h-11"}`}
+      className={`inline-block aspect-[1.85/1] w-auto shrink-0 drop-shadow-[0_0_10px_rgba(70,150,255,0.55)] ${className ?? "h-7 md:h-11 xl:h-[3.2rem]"}`}
     />
   );
 }
@@ -35,7 +35,7 @@ export function Brand() {
   return (
     <div className="flex items-center gap-2.5 md:gap-4">
       <LogoMark />
-      <span className="text-xl leading-none font-bold tracking-[-0.03em] [text-shadow:0_2px_10px_rgba(0,0,0,0.35)] md:text-[2rem]">
+      <span className="text-xl leading-none font-bold tracking-[-0.03em] [text-shadow:0_2px_10px_rgba(0,0,0,0.35)] md:text-[2rem] xl:text-[2.25rem]">
         WebMasterStudio
       </span>
     </div>

@@ -18,6 +18,8 @@ export function Modal({ open, onClose, titleId, children }: ModalProps) {
 
   useEffect(() => {
     if (!open) return;
+    // Normal-size text inside pop-ups, even when the page behind is shrunk to fit a short window.
+    document.documentElement.classList.add("modal-open");
     openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
     const frame = requestAnimationFrame(() => {
@@ -64,6 +66,7 @@ export function Modal({ open, onClose, titleId, children }: ModalProps) {
 
     document.addEventListener("keydown", onKeyDown);
     return () => {
+      document.documentElement.classList.remove("modal-open");
       cancelAnimationFrame(frame);
       document.removeEventListener("keydown", onKeyDown);
       if (openerRef.current && document.contains(openerRef.current)) {
@@ -87,7 +90,7 @@ export function Modal({ open, onClose, titleId, children }: ModalProps) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="glass-card relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl p-5 outline-none sm:max-w-md sm:rounded-3xl sm:p-6"
+        className="glass-card relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl p-5 outline-none sm:max-w-lg sm:rounded-3xl sm:p-7"
       >
         {children}
       </div>

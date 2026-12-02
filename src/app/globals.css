@@ -19,17 +19,33 @@
 
 /*
  * Fit-to-screen scaling. Tailwind sizes are in rem, so scaling the root font
- * size scales the whole page. It shrinks on short or narrow screens and never
- * grows past the normal size, so the sign-in page fits on one screen.
+ * size scales the whole page, including the central card. It grows with the
+ * window up to a cap and never drops below a readable floor (on a very short
+ * window the page scrolls instead of shrinking further).
  */
 html {
-  font-size: clamp(9px, min(2.2dvh, 4.2vw), 16px);
+  font-size: clamp(13px, 4vw, 16px); /* phones: stacked layout, normal scrolling */
 }
 
+/* Tablets and small laptops: the page is about 42rem tall, so 2.3dvh fits it with no scrolling. */
 @media (min-width: 768px) {
   html {
-    font-size: clamp(9px, min(2.1dvh, 2vw), 17px);
+    font-size: clamp(11px, min(2.3dvh, 1.45vw), 20px);
   }
+}
+
+/* Desktops: wider card, 3-column provider grid (about 41rem tall incl. padding), so it fits at 2.4dvh
+   and the card plus the ribbon gutter fit the width at 1.05vw. */
+@media (min-width: 1280px) {
+  html {
+    font-size: clamp(11px, min(2.4dvh, 1.05vw), 22px);
+  }
+}
+
+/* While a pop-up (Reset password, Create account, Email verification...) is open, use normal-size text
+   in it. The page behind is blurred, so the fit-to-screen shrinking does not matter there. */
+html.modal-open {
+  font-size: 16px; /* set by Modal.tsx while a pop-up is open */
 }
 
 html,
@@ -79,6 +95,14 @@ body {
   background: linear-gradient(180deg, rgba(16, 40, 94, 0.85), rgba(12, 32, 80, 0.85));
   border: 1.5px solid var(--color-line);
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
+}
+
+/* Password dots: Montserrat's bullet is tiny, so typed passwords use a system font with bigger, spaced dots.
+   The empty field keeps the normal font for its placeholder text. */
+input[type="password"]:not(:placeholder-shown) {
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: 1.3em;
+  letter-spacing: 0.1em;
 }
 
 /* Provider buttons: light edge, glassy fill */

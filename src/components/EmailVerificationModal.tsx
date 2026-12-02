@@ -36,7 +36,7 @@ type Props = {
 type Step = "enter_email" | "enter_code" | "change_email" | "choose_password" | "provider_complete" | "verified";
 
 const fieldClass =
-  "glass-field h-11 w-full rounded-xl px-3.5 text-sm font-medium text-white placeholder:text-[#9db4de] " +
+  "glass-field h-12 w-full rounded-xl px-3.5 text-base font-medium text-white placeholder:text-[#9db4de] " +
   "outline-none transition focus:border-sky-glow focus:ring-4 focus:ring-sky-glow/25 aria-[invalid=true]:border-red-400";
 
 function formatCompanyDetails(company: CompanyState): {
@@ -419,11 +419,11 @@ function EmailVerificationModalInner({
     <Modal open={open} onClose={onClose} titleId={titleId}>
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h2 id={titleId} className="text-xl font-extrabold tracking-[-0.02em] text-white">
+          <h2 id={titleId} className="text-2xl font-extrabold tracking-[-0.02em] text-white">
             {heading}
           </h2>
           {step === "enter_code" && maskedEmail && (
-            <p className="mt-1 text-xs font-semibold text-sky-200">Code sent to {maskedEmail}</p>
+            <p className="mt-1 text-sm font-semibold text-sky-200">Code sent to {maskedEmail}</p>
           )}
         </div>
         <button
@@ -444,13 +444,13 @@ function EmailVerificationModalInner({
       {/* Step: Enter email (when opened with empty address or after error) */}
       {step === "enter_email" && (
         <form onSubmit={onStartSubmit} noValidate className="mt-4 space-y-3">
-          <p className="text-xs leading-relaxed text-white/85">
+          <p className="text-sm leading-relaxed text-white/85">
             {mode === "business"
               ? "Enter your work email address. We will send a 6-digit verification code."
               : "Enter your personal email address. We will send a 6-digit verification code."}
           </p>
           <div>
-            <label htmlFor={`${uid}-start-email`} className="mb-1 block text-xs font-semibold">
+            <label htmlFor={`${uid}-start-email`} className="mb-1 block text-sm font-semibold">
               {mode === "business" ? "Business email" : "Personal email"}
             </label>
             <input
@@ -469,14 +469,14 @@ function EmailVerificationModalInner({
           </div>
 
           {error && (
-            <div id={emailErrorId} role="alert" className="rounded-xl border border-red-400/40 bg-red-950/40 p-3 text-xs font-semibold text-red-200">
+            <div id={emailErrorId} role="alert" className="rounded-xl border border-red-400/40 bg-red-950/40 p-3 text-sm font-semibold text-red-200">
               <p>{error}</p>
               {isConsumerDomain && (
                 <div className="mt-2.5 flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={handleUsePersonalMode}
-                    className="rounded-lg bg-cyan-btn px-3 py-1.5 text-xs font-bold text-[#0b4468] transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-white"
+                    className="rounded-lg bg-cyan-btn px-3 py-1.5 text-sm font-bold text-[#0b4468] transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-white"
                   >
                     Use Personal email
                   </button>
@@ -488,7 +488,7 @@ function EmailVerificationModalInner({
                       setEmailInput("");
                       emailInputRef.current?.focus();
                     }}
-                    className="glass-btn rounded-lg px-3 py-1.5 text-xs font-bold text-white"
+                    className="glass-btn rounded-lg px-3 py-1.5 text-sm font-bold text-white"
                   >
                     Enter a different work address
                   </button>
@@ -500,7 +500,7 @@ function EmailVerificationModalInner({
           <button
             type="submit"
             disabled={busy}
-            className="h-11 w-full rounded-xl bg-cyan-btn text-sm font-bold text-[#0b4468] shadow-[0_0_18px_rgba(53,214,246,0.35)] transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-60"
+            className="h-12 w-full rounded-xl bg-cyan-btn text-base font-bold text-[#0b4468] shadow-[0_0_18px_rgba(53,214,246,0.35)] transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-60"
           >
             {busy ? "Sending code…" : "Send verification code"}
           </button>
@@ -511,11 +511,11 @@ function EmailVerificationModalInner({
       {step === "enter_code" && (
         <form onSubmit={onVerifySubmit} noValidate className="mt-4 space-y-3">
           {busy && !maskedEmail ? (
-            <p className="py-4 text-center text-sm font-semibold text-white/80">Sending verification code…</p>
+            <p className="py-4 text-center text-base font-semibold text-white/80">Sending verification code…</p>
           ) : (
             <>
               <div>
-                <label htmlFor={`${uid}-code`} className="mb-1 block text-xs font-semibold">
+                <label htmlFor={`${uid}-code`} className="mb-1 block text-sm font-semibold">
                   6-digit verification code
                 </label>
                 <input
@@ -530,12 +530,12 @@ function EmailVerificationModalInner({
                   onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
                   aria-invalid={error !== null}
                   aria-describedby={error ? codeErrorId : undefined}
-                  className={`${fieldClass} text-center text-lg tracking-[0.35em]`}
+                  className={`${fieldClass} text-center text-xl tracking-[0.35em]`}
                 />
               </div>
 
               {error && (
-                <p id={codeErrorId} role="alert" className="rounded-xl border border-red-400/40 bg-red-950/40 p-3 text-xs font-semibold text-red-200">
+                <p id={codeErrorId} role="alert" className="rounded-xl border border-red-400/40 bg-red-950/40 p-3 text-sm font-semibold text-red-200">
                   {error}
                 </p>
               )}
@@ -543,12 +543,12 @@ function EmailVerificationModalInner({
               <button
                 type="submit"
                 disabled={busy}
-                className="h-11 w-full rounded-xl bg-cyan-btn text-sm font-bold text-[#0b4468] shadow-[0_0_18px_rgba(53,214,246,0.35)] transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-60"
+                className="h-12 w-full rounded-xl bg-cyan-btn text-base font-bold text-[#0b4468] shadow-[0_0_18px_rgba(53,214,246,0.35)] transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-white disabled:opacity-60"
               >
                 {busy ? "Verifying…" : "Verify code"}
               </button>
 
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-sm">
                 <button
                   type="button"
                   onClick={onResend}
@@ -578,11 +578,11 @@ function EmailVerificationModalInner({
       {/* Step: Change email */}
       {step === "change_email" && (
         <form onSubmit={onChangeEmailSubmit} noValidate className="mt-4 space-y-3">
-          <p className="text-xs text-white/85">
+          <p className="text-sm text-white/85">
             Enter the corrected address. Your previous verification code will stop working.
           </p>
           <div>
-            <label htmlFor={`${uid}-change-email`} className="mb-1 block text-xs font-semibold">
+            <label htmlFor={`${uid}-change-email`} className="mb-1 block text-sm font-semibold">
               {mode === "business" ? "New business email" : "New personal email"}
             </label>
             <input
@@ -601,14 +601,14 @@ function EmailVerificationModalInner({
           </div>
 
           {error && (
-            <div id={emailErrorId} role="alert" className="rounded-xl border border-red-400/40 bg-red-950/40 p-3 text-xs font-semibold text-red-200">
+            <div id={emailErrorId} role="alert" className="rounded-xl border border-red-400/40 bg-red-950/40 p-3 text-sm font-semibold text-red-200">
               <p>{error}</p>
               {isConsumerDomain && (
                 <div className="mt-2.5 flex flex-wrap gap-2">
                   <button
                     type="button"
                     onClick={handleUsePersonalMode}
-                    className="rounded-lg bg-cyan-btn px-3 py-1.5 text-xs font-bold text-[#0b4468]"
+                    className="rounded-lg bg-cyan-btn px-3 py-1.5 text-sm font-bold text-[#0b4468]"
                   >
                     Use Personal email
                   </button>
@@ -620,7 +620,7 @@ function EmailVerificationModalInner({
                       setEmailInput("");
                       emailInputRef.current?.focus();
                     }}
-                    className="glass-btn rounded-lg px-3 py-1.5 text-xs font-bold text-white"
+                    className="glass-btn rounded-lg px-3 py-1.5 text-sm font-bold text-white"
                   >
                     Enter a different work address
                   </button>
@@ -636,14 +636,14 @@ function EmailVerificationModalInner({
                 setError(null);
                 setStep("enter_code");
               }}
-              className="glass-btn h-11 flex-1 rounded-xl text-xs font-bold text-white"
+              className="glass-btn h-12 flex-1 rounded-xl text-sm font-bold text-white"
             >
               Back
             </button>
             <button
               type="submit"
               disabled={busy}
-              className="h-11 flex-1 rounded-xl bg-cyan-btn text-sm font-bold text-[#0b4468] transition hover:brightness-110 disabled:opacity-60"
+              className="h-12 flex-1 rounded-xl bg-cyan-btn text-base font-bold text-[#0b4468] transition hover:brightness-110 disabled:opacity-60"
             >
               {busy ? "Sending…" : "Send new code"}
             </button>
@@ -655,21 +655,21 @@ function EmailVerificationModalInner({
       {step === "choose_password" && (
         <form onSubmit={onSignupPasswordSubmit} noValidate className="mt-4 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/20 px-2.5 py-1 text-xs font-bold text-emerald-200">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/20 px-2.5 py-1 text-sm font-bold text-emerald-200">
               <ShieldCheckIcon className="h-3.5 w-3.5" />
               {verifiedAs === "work_email" ? "Work email verified" : "Email verified"}
             </span>
             {companyInfo && (
-              <span className="rounded-full bg-sky-400/20 px-2.5 py-1 text-xs font-bold text-sky-100">
+              <span className="rounded-full bg-sky-400/20 px-2.5 py-1 text-sm font-bold text-sky-100">
                 {companyInfo.title}
               </span>
             )}
           </div>
 
-          {companyInfo?.subtitle && <p className="text-xs text-white/80">{companyInfo.subtitle}</p>}
+          {companyInfo?.subtitle && <p className="text-sm text-white/80">{companyInfo.subtitle}</p>}
 
           <div>
-            <label htmlFor={`${uid}-new-pw`} className="mb-1 block text-xs font-semibold">
+            <label htmlFor={`${uid}-new-pw`} className="mb-1 block text-sm font-semibold">
               Password
             </label>
             <div className="relative">
@@ -694,13 +694,13 @@ function EmailVerificationModalInner({
                 <EyeIcon off={showPassword} className="h-4 w-4" />
               </button>
             </div>
-            <p id={`${uid}-pw-help`} className="mt-1 text-[0.72rem] text-white/75">
+            <p id={`${uid}-pw-help`} className="mt-1 text-[0.85rem] text-white/75">
               At least 15 characters; a passphrase of several words works well. ({password.length} characters)
             </p>
           </div>
 
           <div>
-            <label htmlFor={`${uid}-display-name`} className="mb-1 block text-xs font-semibold">
+            <label htmlFor={`${uid}-display-name`} className="mb-1 block text-sm font-semibold">
               Display name <span className="text-white/60">(optional)</span>
             </label>
             <input
@@ -714,7 +714,7 @@ function EmailVerificationModalInner({
             />
           </div>
 
-          <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold select-none">
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold select-none">
             <input
               type="checkbox"
               checked={remember}
@@ -725,13 +725,13 @@ function EmailVerificationModalInner({
           </label>
 
           {error && (
-            <div id={passwordErrorId} role="alert" className="rounded-xl border border-red-400/40 bg-red-950/40 p-3 text-xs font-semibold text-red-200">
+            <div id={passwordErrorId} role="alert" className="rounded-xl border border-red-400/40 bg-red-950/40 p-3 text-sm font-semibold text-red-200">
               <p>{error}</p>
               {proofExpired && (
                 <button
                   type="button"
                   onClick={handleRestartVerification}
-                  className="mt-2 rounded-lg bg-cyan-btn px-3 py-1.5 text-xs font-bold text-[#0b4468]"
+                  className="mt-2 rounded-lg bg-cyan-btn px-3 py-1.5 text-sm font-bold text-[#0b4468]"
                 >
                   Verify your email again
                 </button>
@@ -742,7 +742,7 @@ function EmailVerificationModalInner({
           <button
             type="submit"
             disabled={busy}
-            className="h-11 w-full rounded-xl bg-cyan-btn text-sm font-bold text-[#0b4468] shadow-[0_0_18px_rgba(53,214,246,0.35)] transition hover:brightness-110 disabled:opacity-60"
+            className="h-12 w-full rounded-xl bg-cyan-btn text-base font-bold text-[#0b4468] shadow-[0_0_18px_rgba(53,214,246,0.35)] transition hover:brightness-110 disabled:opacity-60"
           >
             {busy ? "Creating account…" : "Create account"}
           </button>
@@ -753,19 +753,19 @@ function EmailVerificationModalInner({
       {step === "provider_complete" && (
         <form onSubmit={onProviderCompleteSubmit} noValidate className="mt-4 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/20 px-2.5 py-1 text-xs font-bold text-emerald-200">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/20 px-2.5 py-1 text-sm font-bold text-emerald-200">
               <ShieldCheckIcon className="h-3.5 w-3.5" />
               {verifiedAs === "work_email" ? "Work email verified" : "Email verified"}
             </span>
             {companyInfo && (
-              <span className="rounded-full bg-sky-400/20 px-2.5 py-1 text-xs font-bold text-sky-100">
+              <span className="rounded-full bg-sky-400/20 px-2.5 py-1 text-sm font-bold text-sky-100">
                 {companyInfo.title}
               </span>
             )}
           </div>
-          {companyInfo?.subtitle && <p className="text-xs text-white/80">{companyInfo.subtitle}</p>}
+          {companyInfo?.subtitle && <p className="text-sm text-white/80">{companyInfo.subtitle}</p>}
           <div>
-            <label htmlFor={`${uid}-prov-name`} className="mb-1 block text-xs font-semibold">
+            <label htmlFor={`${uid}-prov-name`} className="mb-1 block text-sm font-semibold">
               Display name <span className="text-white/60">(optional)</span>
             </label>
             <input
@@ -778,7 +778,7 @@ function EmailVerificationModalInner({
               className={fieldClass}
             />
           </div>
-          <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold select-none">
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold select-none">
             <input
               type="checkbox"
               checked={remember}
@@ -788,13 +788,13 @@ function EmailVerificationModalInner({
             Remember me
           </label>
           {error && (
-            <div role="alert" className="rounded-xl border border-red-400/40 bg-red-950/40 p-3 text-xs font-semibold text-red-200">
+            <div role="alert" className="rounded-xl border border-red-400/40 bg-red-950/40 p-3 text-sm font-semibold text-red-200">
               <p>{error}</p>
               {proofExpired && (
                 <button
                   type="button"
                   onClick={handleRestartVerification}
-                  className="mt-2 rounded-lg bg-cyan-btn px-3 py-1.5 text-xs font-bold text-[#0b4468]"
+                  className="mt-2 rounded-lg bg-cyan-btn px-3 py-1.5 text-sm font-bold text-[#0b4468]"
                 >
                   Verify your email again
                 </button>
@@ -804,7 +804,7 @@ function EmailVerificationModalInner({
           <button
             type="submit"
             disabled={busy}
-            className="h-11 w-full rounded-xl bg-cyan-btn text-sm font-bold text-[#0b4468] shadow-[0_0_18px_rgba(53,214,246,0.35)] transition hover:brightness-110 disabled:opacity-60"
+            className="h-12 w-full rounded-xl bg-cyan-btn text-base font-bold text-[#0b4468] shadow-[0_0_18px_rgba(53,214,246,0.35)] transition hover:brightness-110 disabled:opacity-60"
           >
             {busy ? "Finishing…" : "Continue to dashboard"}
           </button>
@@ -815,7 +815,7 @@ function EmailVerificationModalInner({
       {step === "verified" && (
         <div className="mt-4 space-y-3">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/20 px-3 py-1 text-xs font-bold text-emerald-200">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-400/20 px-3 py-1 text-sm font-bold text-emerald-200">
               <ShieldCheckIcon className="h-4 w-4" />
               {verifiedAs === "work_email" ? "Work email verified" : "Email verified"}
             </span>
@@ -823,15 +823,15 @@ function EmailVerificationModalInner({
 
           {companyInfo && (
             <div className="glass-panel rounded-xl p-3">
-              <p className="text-sm font-bold text-white">{companyInfo.title}</p>
-              {companyInfo.subtitle && <p className="mt-1 text-xs text-white/85">{companyInfo.subtitle}</p>}
+              <p className="text-base font-bold text-white">{companyInfo.title}</p>
+              {companyInfo.subtitle && <p className="mt-1 text-sm text-white/85">{companyInfo.subtitle}</p>}
             </div>
           )}
 
           <button
             type="button"
             onClick={onClose}
-            className="h-11 w-full rounded-xl bg-cyan-btn text-sm font-bold text-[#0b4468] transition hover:brightness-110"
+            className="h-12 w-full rounded-xl bg-cyan-btn text-base font-bold text-[#0b4468] transition hover:brightness-110"
           >
             Done
           </button>
