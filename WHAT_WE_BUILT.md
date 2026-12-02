@@ -423,6 +423,19 @@ flowchart TD
 
 What the invitation checks (all must be true): the link is valid, unused, not cancelled and not expired (7 days); the person's verified work email is exactly the invited address; the company's domain is verified; the company is active.
 
+**Right email in the right place (validation).**
+
+| Where | Rule | Message the person sees |
+|---|---|---|
+| Business email (sign-up and sign-in) | Only a company address. Gmail, Outlook, iCloud, Yahoo and similar are refused | "Business email needs a company address. Gmail, Outlook, iCloud and similar personal addresses go in Personal email." with buttons **Use Personal email** or **Enter a different work address** |
+| Personal email (sign-up) | An address on a **registered, verified company domain** is refused. Free mailboxes and any other personal or custom domain are accepted, as the brief requires | "<domain> is a company address (<company>). Choose Business email to use it." with buttons **Use Business email** or **Enter a personal address** |
+| Every email box | Must look like an address | "Enter a valid email address, like name@company.com." |
+| Invite box (administrator) | Only a company address, and only on a verified domain of that company | "Invite a company email address. Gmail, Outlook, iCloud and similar personal addresses can't join a company." or "Only addresses on your verified domain(s) can be invited: ..." |
+
+The checks run in the browser first (instant message, no request) and again on the server, which is the one that counts. The list of free-mailbox domains is shared by both (`src/lib/consumer-domains.ts`).
+
+**Sending an invitation shows progress.** While the invitation and its email are being sent, the box and role list are disabled and the button shows a spinner with "Sending email…". It cannot be pressed twice.
+
 **The invitation email.** When an administrator sends an invitation, the server emails the invited address straight away (through the mail queue, so a retry never sends a second link):
 
 - Subject: "You are invited to <company> on WebMasterStudio".
@@ -446,7 +459,7 @@ Why each part exists: the **email code** proves the mailbox, the **DNS record** 
 
 Screens involved: the company page (`src/app/org/[orgId]`) works for the nominee before verification (Domains tab only) and for administrators afterwards. The dashboard shows an **Open admin panel** banner and button to every active company administrator.
 
-**Demo shortcut.** Real domain proof needs access to the company's DNS. For demos, `deploy/demo-verify-company.mjs <domain>` marks a company's domain as verified and activates its nominated administrator, doing exactly what the app does after a successful Check DNS but without the DNS lookup. It writes `demo: true` into the audit log. Never use it for a real customer. SoftSuave (`softsuave.org`) was marked verified this way in the demo database, so `jothinathan.n@softsuave.org` is an active administrator and can invite people.
+**Demo shortcut.** Real domain proof needs access to the company's DNS. For demos, `deploy/demo-verify-company.mjs <domain>` marks a company's domain as verified and activates its nominated administrator, doing exactly what the app does after a successful Check DNS but without the DNS lookup. It writes `demo: true` into the audit log. Never use it for a real customer. SoftSuave (`softsuave.org`) was marked verified this way in the demo database. Its administrator is now **Sudharsan** (`sudharsan.senthil@softsuave.org`), set with `deploy/demo-set-company-admin.mjs` (the previous administrator was removed from the company; their account still exists).
 
 ### 4.6b Operator (super admin) screen
 
@@ -471,6 +484,11 @@ flowchart LR
     G --> H["Operator copies the setup link or ready message"]
     H --> I["Sent to the first administrator, who continues with section 4.6a"]
 ```
+
+**When the operator creates a company**
+- The nominated administrator is **emailed automatically**: "Set up <company> on WebMasterStudio", with the four steps and an **Open company set-up** button. The operator screen says "We emailed the set-up link to <address>" and still shows the link to copy, in case the email lands in spam.
+- A company that **already exists for that domain** is refused with a clear message, for example: `A company already exists for softsuave.org: "SoftSuave" (active). Open it from the list instead of creating it again.`
+- The operator screen checks the three boxes before sending and says what to fix: company name missing, domain written wrongly (`http://`, `@`, spaces), a free mailbox domain such as gmail.com used as a company domain, an administrator email that is not on that domain, or an invalid email.
 
 Example: company **Acme** (`acme.com`), first administrator **Ravi** (`ravi@acme.com`), colleague **Meena** (`meena@acme.com`).
 
@@ -578,6 +596,7 @@ Scripts in `deploy/`:
 | `setup-https.ps1` | One-time (renew every ~60 days): certificate, port 443 binding, switch the app to https |
 | `redeploy.ps1` | After any code change: stop, build, start |
 | `set-operator-password.mjs` | Sets or changes the operator user name and password (stores only the hash in `.env.local`) |
+| `demo-set-company-admin.mjs` | Demo only: makes a named person the administrator of a company (creates the account with a hashed password if needed, removes other administrators of that company) |
 | `demo-verify-company.mjs` | Demo only: marks a company's domain verified and activates its first administrator without real DNS |
 | `start-prod.cmd` | What the scheduled task runs |
 

@@ -24,9 +24,10 @@ import {
   type SessionUser as DemoUser,
 } from "@/lib/client-auth";
 import { providerName } from "@/lib/providers";
-import { Brand, Ribbon } from "@/components/Brand";
-import { DiscordIcon, EyeIcon, GitLabIcon, GoogleIcon, LogoutIcon, MicrosoftIcon, ShieldCheckIcon } from "@/components/icons";
+import { Ribbon } from "@/components/Brand";
+import { DiscordIcon, EyeIcon, GitLabIcon, GoogleIcon, MicrosoftIcon, ShieldCheckIcon } from "@/components/icons";
 import { ReauthModal } from "@/components/ReauthModal";
+import { DashboardSidebar } from "@/components/DashboardSidebar";
 
 const PROVIDER_ICON: Record<string, ComponentType<{ className?: string }>> = {
   google: GoogleIcon,
@@ -106,6 +107,9 @@ export default function DashboardPage() {
   const [changeError, setChangeError] = useState<string | null>(null);
   const [changePreviewMock, setChangePreviewMock] = useState(false);
 
+  // true = the main area shows the Profile (emails, connected accounts, password); false = the Coming soon page
+  const [profileOpen, setProfileOpen] = useState(false);
+
   // Reauth modal
   const [reauthOpen, setReauthOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
@@ -115,7 +119,7 @@ export default function DashboardPage() {
     if (srv.authenticated) {
       // The person opened an invitation link before signing in: take them back to it now that they are signed in.
       try {
-        if (sessionStorage.getItem("wms_invite")) {
+        if (sessionStorage.getItem("wms_invite") && !sessionStorage.getItem("wms_invite_skip")) {
           router.replace("/invite");
           return;
         }
@@ -144,6 +148,43 @@ export default function DashboardPage() {
     setLoaded(false);
     router.replace("/");
   }, [router]);
+
+  // Result of linking / confirming with a provider (the provider sends the person back with ?linked=, ?link_error= ...).
+  useEffect(() => {
+    const id = requestAnimationFrame(() => {
+      const q = new URLSearchParams(window.location.search);
+      const providerId = q.get("provider") ?? q.get("linked");
+      const provider = providerId ? providerName(providerId) : "provider";
+      const linkError = q.get("link_error");
+      const reauthError = q.get("reauth_error");
+      let notice: string | null = null;
+      let error: string | null = null;
+      if (q.get("linked")) {
+        notice = `${providerName(q.get("linked") ?? "")} connected to your account.`;
+      } else if (linkError === "identity_in_use") {
+        error = `That ${provider} account is already connected to a different WebMasterStudio account, so it cannot be linked here. Use another ${provider} account, or sign in to the other account and unlink it first.`;
+      } else if (linkError === "access_denied") {
+        error = `Linking ${provider} was cancelled.`;
+      } else if (linkError) {
+        error = `Linking ${provider} did not complete. Please try again.`;
+      } else if (q.get("reauth") === "ok") {
+        notice = "Confirmed. Please repeat the action you were doing.";
+      } else if (reauthError) {
+        error = `Could not confirm with ${provider}. Use the same ${provider} account that is already linked to you.`;
+      }
+      if (q.get("profile")) {
+        window.history.replaceState(null, "", "/dashboard");
+        setProfileOpen(true);
+        return;
+      }
+      if (!notice && !error) return;
+      window.history.replaceState(null, "", "/dashboard");
+      setActionNotice(notice);
+      setActionError(error);
+      setProfileOpen(true); // the message is shown inside the Profile pop-up
+    });
+    return () => cancelAnimationFrame(id);
+  }, []);
 
   useEffect(() => {
     const id = requestAnimationFrame(() => {
@@ -348,26 +389,31 @@ export default function DashboardPage() {
   const isLastMethod = serverUser ? !serverUser.hasPassword && serverUser.identities.length <= 1 : false;
 
   return (
-    <main className="relative flex min-h-dvh flex-col overflow-x-clip px-3 py-4 md:px-8 md:py-6">
+    <main className="relative flex min-h-dvh flex-col overflow-x-clip px-3 py-3 md:px-5 md:py-5">
       <Ribbon />
-      <div className="relative z-10 mx-auto my-auto w-full max-w-3xl">
-        <header className="mb-4 flex items-center justify-between gap-3 md:mb-6">
-          <Brand />
-          {(serverUser || demoUser) && (
-            <button
-              type="button"
-              onClick={onSignOut}
-              disabled={leaving}
-              aria-label="Sign out"
-              className="glass-btn flex h-10 shrink-0 items-center gap-2 rounded-xl px-3.5 text-sm font-bold transition hover:border-white hover:brightness-125 focus-visible:outline-2 focus-visible:outline-sky-glow disabled:opacity-60"
-            >
-              <LogoutIcon className="h-4 w-4" />
-              <span>{leaving ? "Signing out…" : "Sign out"}</span>
-            </button>
-          )}
-        </header>
+      <div className="relative z-10 mx-auto flex w-full max-w-[90rem] flex-1 flex-col gap-3 md:flex-row md:gap-5">
+        {/* Sidebar */}
+        <DashboardSidebar
+          active={profileOpen ? "profile" : "dashboard"}
+          displayName={displayName}
+          adminOrgs={(serverUser?.memberships ?? []).filter((m) => m.status === "active" && m.role === "admin").map((m) => ({ orgId: m.orgId, orgName: m.orgName }))}
+          onDashboard={() => setProfileOpen(false)}
+          onProfile={() => setProfileOpen(true)}
+          onSignOut={onSignOut}
+          leaving={leaving}
+          loaded={loaded}
+        />
 
-        <section className="glass-card rounded-3xl p-5 backdrop-blur-md md:p-7" aria-live="polite">
+        {/* Main area: either the Coming soon page or the profile */}
+        <section
+          className={`glass-card flex min-w-0 flex-1 flex-col rounded-3xl p-5 backdrop-blur-md md:p-8 ${
+            profileOpen ? "" : "items-center justify-center p-6 text-center md:p-10"
+          }`}
+          aria-live="polite"
+        >
+          {profileOpen ? (
+            <div className="mx-auto w-full max-w-4xl">
+              <h1 className="mb-5 text-2xl font-extrabold tracking-[-0.03em]">Profile</h1>
           {!loaded ? (
             <p className="py-10 text-center text-sm font-semibold text-white/80">Loading your account…</p>
           ) : serverUser ? (
@@ -386,7 +432,7 @@ export default function DashboardPage() {
                       <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.9)]" aria-hidden="true" />
                       Signed in {sessionMeta ? `(${sessionMeta.method})` : ""}
                     </p>
-                    <h1 className="truncate text-xl font-extrabold tracking-[-0.03em] md:text-2xl">{displayName}</h1>
+                    <p className="truncate text-xl font-extrabold tracking-[-0.03em] md:text-2xl">{displayName}</p>
                   </div>
                 </div>
               </div>
@@ -694,7 +740,7 @@ export default function DashboardPage() {
                     <span className="h-2 w-2 rounded-full bg-emerald-400" aria-hidden="true" />
                     Signed in ({providerName(demoUser.provider)})
                   </p>
-                  <h1 className="truncate text-xl font-extrabold">{demoUser.name}</h1>
+                  <p className="truncate text-xl font-extrabold">{demoUser.name}</p>
                   <p className="truncate text-xs text-white/80">{demoUser.email ?? "No email shared"}</p>
                 </div>
               </div>
@@ -710,6 +756,28 @@ export default function DashboardPage() {
               </dl>
             </div>
           ) : null}
+            </div>
+          ) : !loaded ? (
+            <p className="text-sm font-semibold text-white/80">Loading your account…</p>
+          ) : (
+            <div className="max-w-xl space-y-5">
+              <span className="inline-block rounded-full bg-amber-400/20 px-4 py-1.5 text-sm font-extrabold tracking-wider text-amber-200 uppercase">
+                Coming soon
+              </span>
+              <h1 className="text-3xl font-extrabold tracking-[-0.03em] md:text-5xl">Your dashboard is on its way</h1>
+              <p className="text-base text-white/80 md:text-lg">
+                Welcome{displayName ? `, ${displayName}` : ""}. We are still building this space. In the meantime, open{" "}
+                <button
+                  type="button"
+                  onClick={() => setProfileOpen(true)}
+                  className="font-bold text-mint underline-offset-2 hover:underline focus-visible:outline-2 focus-visible:outline-sky-glow"
+                >
+                  Profile
+                </button>{" "}
+                to manage your email addresses, connected accounts and password.
+              </p>
+            </div>
+          )}
         </section>
       </div>
 

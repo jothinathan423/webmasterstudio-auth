@@ -431,7 +431,7 @@ export function revokeInvitation(orgId: string, invitationId: string): boolean {
 }
 
 /** The invitee must be signed in with a verified work mailbox that IS the invited address; it grants only that organization and role. */
-export function acceptInvitation(userId: string, token: string): { ok: true; orgName: string; role: "admin" | "member"; status: "active" } | { ok: false; code: "invalid_token" | "forbidden" } {
+export function acceptInvitation(userId: string, token: string): { ok: true; orgName: string; role: "admin" | "member"; status: "active" } | { ok: false; code: "invalid_token" | "forbidden"; message?: string } {
   const inv = one<{ id: string; org_id: string; email_key: string; role: "admin" | "member"; expires_at: number; consumed_at: number | null; revoked_at: number | null }>(
     "SELECT id, org_id, email_key, role, expires_at, consumed_at, revoked_at FROM invitations WHERE token_hash = ?",
     sha256(token),
@@ -444,7 +444,16 @@ export function acceptInvitation(userId: string, token: string): { ok: true; org
     inv.email_key,
   );
   const domainOk = one("SELECT 1 AS x FROM organization_domains WHERE org_id = ? AND domain_key = ? AND status = 'verified'", inv.org_id, email?.domain_key ?? "");
-  if (!org || org.status !== "active" || !email || !domainOk) return { ok: false, code: "forbidden" };
+  if (!org || org.status !== "active" || !email || !domainOk) {
+    // Tell the person (who holds the link) which address it was sent to, so they know which account to use.
+    const [local, domain] = inv.email_key.split("@");
+    const shown = local && domain ? `${local[0]}•••@${domain}` : "the invited work email";
+    return {
+      ok: false,
+      code: "forbidden",
+      message: `This invitation was sent to ${shown}. Your account does not have that work email verified, so it cannot accept the invitation.`,
+    };
+  }
 
   const done = tx(() => {
     if (run("UPDATE invitations SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL", now(), inv.id) !== 1) return false; // single use

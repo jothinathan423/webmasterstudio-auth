@@ -44,6 +44,34 @@ html {
 
 /* While a pop-up (Reset password, Create account, Email verification...) is open, use normal-size text
    in it. The page behind is blurred, so the fit-to-screen shrinking does not matter there. */
+/* Thin scrollbars that match the blue glass look (instead of the browser's wide grey bar). */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(110, 170, 255, 0.55) transparent;
+}
+*::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(110, 170, 255, 0.5);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: padding-box;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(114, 234, 223, 0.75);
+  background-clip: padding-box;
+}
+
+/* The dashboard is a normal scrolling page, so it uses ordinary text sizes instead of the sign-in page's fit-to-screen sizing. */
+html.dashboard-page {
+  font-size: clamp(14px, 1.1vw, 17px);
+}
+
 html.modal-open {
   font-size: 16px; /* set by Modal.tsx while a pop-up is open */
 }

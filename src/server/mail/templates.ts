@@ -110,6 +110,21 @@ export function addressChangeNoticeMail(oldAddress: string, newAddress: string) 
   };
 }
 
+/** Security notice: a sign-in method (a linked provider) was removed from the account. */
+export function signInMethodRemovedMail(address: string, providerLabel: string) {
+  const url = `${appUrl()}/`;
+  return {
+    subject: `${providerLabel} was removed from your WebMasterStudio account`,
+    text: `${providerLabel} was just unlinked from your WebMasterStudio account (${address}), so it can no longer be used to sign in.\n\nIf this was you, no action is needed.\n\nIf this was not you, reset your password right away and contact support: ${url}`,
+    html: layout(
+      `${providerLabel} was removed from your account`,
+      `<p style="margin:0 0 12px"><b>${esc(providerLabel)}</b> was just unlinked from your WebMasterStudio account (<b>${esc(address)}</b>), so it can no longer be used to sign in.</p>
+       <p style="margin:0 0 12px">If this was you, no action is needed.</p>
+       <p style="margin:0;color:#4a6491;font-size:14px">If this was not you, <a href="${url}" style="color:#0a3cc0">reset your password</a> right away and contact support.</p>`,
+    ),
+  };
+}
+
 /** Sent to the nominated first administrator when the operator creates their company. */
 export function companySetupMail(link: string, orgNameRaw: string, domain: string, address: string) {
   const orgName = oneLine(orgNameRaw);

@@ -7,12 +7,14 @@ type ModalProps = {
   onClose: () => void;
   titleId: string;
   children: ReactNode;
+  /** "wide" is for pop-ups that hold a lot of content, such as the profile. */
+  size?: "normal" | "wide";
 };
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
-export function Modal({ open, onClose, titleId, children }: ModalProps) {
+export function Modal({ open, onClose, titleId, children, size = "normal" }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const openerRef = useRef<HTMLElement | null>(null);
 
@@ -90,9 +92,12 @@ export function Modal({ open, onClose, titleId, children }: ModalProps) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="glass-card relative max-h-[92dvh] w-full overflow-y-auto rounded-t-3xl p-5 outline-none sm:max-w-lg sm:rounded-3xl sm:p-7"
+        className={`glass-card relative w-full overflow-hidden rounded-t-3xl outline-none sm:rounded-3xl ${
+          size === "wide" ? "sm:max-w-3xl" : "sm:max-w-lg"
+        }`}
       >
-        {children}
+        {/* The card itself never scrolls; this inner box does, so the scrollbar stays inside the rounded border. */}
+        <div className="max-h-[calc(92dvh-4px)] overflow-y-auto p-5 sm:p-7">{children}</div>
       </div>
     </div>
   );

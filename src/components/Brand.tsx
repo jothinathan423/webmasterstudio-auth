@@ -31,11 +31,16 @@ export function LogoMark({ className }: { className?: string }) {
   );
 }
 
-export function Brand() {
+export function Brand({ compact = false }: { compact?: boolean }) {
+  // compact: a smaller logo + name that fits inside a narrow sidebar
   return (
-    <div className="flex items-center gap-2.5 md:gap-4">
-      <LogoMark />
-      <span className="text-xl leading-none font-bold tracking-[-0.03em] [text-shadow:0_2px_10px_rgba(0,0,0,0.35)] md:text-[2rem] xl:text-[2.25rem]">
+    <div className={`flex min-w-0 items-center ${compact ? "gap-2" : "gap-2.5 md:gap-4"}`}>
+      <LogoMark className={compact ? "h-8" : undefined} />
+      <span
+        className={`leading-none font-bold tracking-[-0.03em] [text-shadow:0_2px_10px_rgba(0,0,0,0.35)] ${
+          compact ? "truncate text-lg" : "text-xl md:text-[2rem] xl:text-[2.25rem]"
+        }`}
+      >
         WebMasterStudio
       </span>
     </div>

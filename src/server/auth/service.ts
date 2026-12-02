@@ -9,6 +9,7 @@ import type {
   SignInResponse,
   SignupCompleteResponse,
 } from "@/lib/auth-client/contract";
+import { isConsumerMailbox } from "../../lib/consumer-domains";
 import { appUrl, ENROLLMENT_TTL_MS, LIMITS, PROOF_TTL_MS, RESET_TTL_MS } from "../config";
 import { all, newId, now, one, run, tx } from "../db";
 import { flushOutbox, queueMail } from "../mail/outbox";
@@ -283,7 +284,7 @@ export async function completeSignup(
 /* Password sign-in                                                    */
 /* ------------------------------------------------------------------ */
 
-export async function signInWithPassword(input: { email: string; password: string; remember: boolean } & Ctx): Promise<SignInResponse> {
+export async function signInWithPassword(input: { email: string; password: string; remember: boolean; mode?: "personal" | "business" } & Ctx): Promise<SignInResponse> {
   const parsed = parseEmail(input.email);
   const source = ipHash(input.ip);
   const key = parsed?.key ?? "invalid";
@@ -293,6 +294,22 @@ export async function signInWithPassword(input: { email: string; password: strin
     return rateLimit(`signin:src:${source}`, LIMITS.signInPerSource);
   });
   if (!limited.allowed) return { ok: false, code: "rate_limited", retryAfterSeconds: Math.ceil(limited.retryAfterMs / 1000) };
+
+  // The right email in the right tab. An address on a registered company's domain signs in under Business email;
+  // a free mailbox (Gmail, Outlook, iCloud...) signs in under Personal email. This only looks at the domain, never at the account.
+  if (parsed && input.mode === "personal") {
+    const company = one<{ name: string }>(
+      `SELECT o.name FROM organization_domains d JOIN organizations o ON o.id = d.org_id
+        WHERE d.domain_key = ? AND d.status = 'verified' AND o.status = 'active' LIMIT 1`,
+      parsed.domain,
+    );
+    if (company) {
+      return { ok: false, code: "company_domain", message: `${parsed.domain} is a company address (${company.name}). Choose Business email to sign in with it.` };
+    }
+  }
+  if (parsed && input.mode === "business" && isConsumerMailbox(input.email)) {
+    return { ok: false, code: "consumer_domain", message: "Business email needs a company address. Gmail, Outlook, iCloud and similar addresses sign in under Personal email." };
+  }
 
   const row = parsed
     ? one<{ user_id: string; password_hash: string | null; status: string }>(

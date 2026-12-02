@@ -153,7 +153,7 @@ export type SignupCompleteRequest = {
 export type SignupCompleteResponse = { ok: true } | WeakPassword | Failure;
 
 /** POST /api/auth/signin   (sets the session cookie) */
-export type SignInRequest = { email: string; password: string; remember: boolean };
+export type SignInRequest = { email: string; password: string; remember: boolean; mode?: EmailMode };
 export type SignInResponse = { ok: true } | Failure;
 
 /** POST /api/auth/signout  [csrf] */

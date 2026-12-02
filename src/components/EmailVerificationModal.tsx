@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { isConsumerMailbox, looksLikeEmail } from "@/lib/consumer-domains";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   emailChange,
@@ -31,6 +32,7 @@ type Props = {
   intent: VerificationIntent;
   initialEnrollment?: InitialEnrollment | null;
   onSwitchToPersonal?: () => void;
+  onSwitchToBusiness?: () => void;
 };
 
 type Step = "enter_email" | "enter_code" | "change_email" | "choose_password" | "provider_complete" | "verified";
@@ -85,6 +87,7 @@ function EmailVerificationModalInner({
   intent,
   initialEnrollment,
   onSwitchToPersonal,
+  onSwitchToBusiness,
 }: Props) {
   const router = useRouter();
   const uid = useId();
@@ -117,6 +120,7 @@ function EmailVerificationModalInner({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isConsumerDomain, setIsConsumerDomain] = useState(false);
+  const [isCompanyDomain, setIsCompanyDomain] = useState(false);
   const [proofExpired, setProofExpired] = useState(false);
 
   const codeInputRef = useRef<HTMLInputElement>(null);
@@ -151,13 +155,19 @@ function EmailVerificationModalInner({
     return () => clearTimeout(timer);
   }, [open, resendSeconds, step]);
 
-  function handleStartError(res: { ok: false; code: string; retryAfterSeconds?: number }) {
+  function handleStartError(res: { ok: false; code: string; retryAfterSeconds?: number; message?: string }) {
     setIsConsumerDomain(false);
+    setIsCompanyDomain(false);
     switch (res.code) {
       case "consumer_domain":
         setIsConsumerDomain(true);
         setError("Business mode requires a company email address, not a free mailbox or Apple relay.");
         setLiveAnnouncement("Business mode requires a company email address.");
+        break;
+      case "company_domain":
+        setIsCompanyDomain(true);
+        setError(res.message ?? "This is a company email address. Choose Business email to use it.");
+        setLiveAnnouncement("This is a company address. Choose Business email.");
         break;
       case "bad_request":
         setError("Enter a valid email address.");
@@ -178,6 +188,7 @@ function EmailVerificationModalInner({
     setBusy(true);
     setError(null);
     setIsConsumerDomain(false);
+    setIsCompanyDomain(false);
     const res = await emailStart(email, targetMode);
     setBusy(false);
     if (!res.ok) {
@@ -199,6 +210,17 @@ function EmailVerificationModalInner({
     const trimmed = emailInput.trim();
     if (!trimmed) {
       setError("Enter an email address.");
+      return;
+    }
+    if (!looksLikeEmail(trimmed)) {
+      setError("Enter a valid email address, like name@company.com.");
+      return;
+    }
+    if (mode === "business" && isConsumerMailbox(trimmed)) {
+      // Same answer the server gives, shown at once with the buttons that fix it.
+      setIsConsumerDomain(true);
+      setError("Business email needs a company address. Gmail, Outlook, iCloud and similar personal addresses go in Personal email.");
+      setLiveAnnouncement("Business mode requires a company email address.");
       return;
     }
     await startVerification(trimmed, mode);
@@ -311,6 +333,7 @@ function EmailVerificationModalInner({
     setBusy(true);
     setError(null);
     setIsConsumerDomain(false);
+    setIsCompanyDomain(false);
     const res = await emailChange({ enrollmentId, email: trimmed });
     setBusy(false);
     if (!res.ok) {
@@ -375,9 +398,19 @@ function EmailVerificationModalInner({
     router.push("/dashboard");
   }
 
+  function handleUseBusinessMode() {
+    setMode("business");
+    setIsCompanyDomain(false);
+    setError(null);
+    onSwitchToBusiness?.();
+    const trimmed = emailInput.trim();
+    if (trimmed) void startVerification(trimmed, "business");
+  }
+
   function handleUsePersonalMode() {
     setMode("personal");
     setIsConsumerDomain(false);
+    setIsCompanyDomain(false);
     setError(null);
     onSwitchToPersonal?.();
     const trimmed = emailInput.trim();
@@ -471,6 +504,29 @@ function EmailVerificationModalInner({
           {error && (
             <div id={emailErrorId} role="alert" className="rounded-xl border border-red-400/40 bg-red-950/40 p-3 text-sm font-semibold text-red-200">
               <p>{error}</p>
+              {isCompanyDomain && (
+                <div className="mt-2.5 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={handleUseBusinessMode}
+                    className="rounded-lg bg-cyan-btn px-3 py-1.5 text-sm font-bold text-[#0b4468] transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-white"
+                  >
+                    Use Business email
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsCompanyDomain(false);
+                      setError(null);
+                      setEmailInput("");
+                      emailInputRef.current?.focus();
+                    }}
+                    className="glass-btn rounded-lg px-3 py-1.5 text-sm font-bold text-white"
+                  >
+                    Enter a personal address
+                  </button>
+                </div>
+              )}
               {isConsumerDomain && (
                 <div className="mt-2.5 flex flex-wrap gap-2">
                   <button
@@ -484,6 +540,7 @@ function EmailVerificationModalInner({
                     type="button"
                     onClick={() => {
                       setIsConsumerDomain(false);
+    setIsCompanyDomain(false);
                       setError(null);
                       setEmailInput("");
                       emailInputRef.current?.focus();
@@ -562,6 +619,7 @@ function EmailVerificationModalInner({
                   onClick={() => {
                     setError(null);
                     setIsConsumerDomain(false);
+    setIsCompanyDomain(false);
                     setStep("change_email");
                     requestAnimationFrame(() => emailInputRef.current?.focus());
                   }}
@@ -616,6 +674,7 @@ function EmailVerificationModalInner({
                     type="button"
                     onClick={() => {
                       setIsConsumerDomain(false);
+    setIsCompanyDomain(false);
                       setError(null);
                       setEmailInput("");
                       emailInputRef.current?.focus();

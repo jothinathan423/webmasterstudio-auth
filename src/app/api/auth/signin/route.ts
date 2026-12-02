@@ -7,6 +7,7 @@ export const POST = publicPost((body, ctx) =>
     email: str(body.email, 320),
     password: typeof body.password === "string" ? body.password.slice(0, 1024) : "",
     remember: body.remember === true,
+    mode: body.mode === "personal" || body.mode === "business" ? body.mode : undefined,
     ...ctx,
   }),
 );

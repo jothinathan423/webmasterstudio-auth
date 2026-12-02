@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { isConsumerMailbox, looksLikeEmail } from "@/lib/consumer-domains";
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import {
   getAuthSession,
@@ -157,14 +158,26 @@ export function LoginForm() {
     setFormInvalid(true);
 
     const trimmedEmail = email.trim();
-    if (!trimmedEmail || !trimmedEmail.includes("@") || !password) {
-      setError("Enter your email address and password.");
+    if (!trimmedEmail) {
+      setError("Enter your email address.");
+      return;
+    }
+    if (!looksLikeEmail(trimmedEmail)) {
+      setError("Enter a valid email address, like name@company.com.");
+      return;
+    }
+    if (mode === "business" && isConsumerMailbox(trimmedEmail)) {
+      setError("Business email needs a company address. Gmail, Outlook, iCloud and similar personal addresses go in Personal email: switch the tab above.");
+      return;
+    }
+    if (!password) {
+      setError("Enter your password.");
       return;
     }
 
     setFormInvalid(false);
     setBusy("password");
-    const result = await signIn(trimmedEmail, password, remember);
+    const result = await signIn(trimmedEmail, password, remember, mode);
     setBusy(null);
 
     if (result.ok) {
@@ -175,7 +188,11 @@ export function LoginForm() {
       return;
     }
 
-    if (result.code === "invalid_credentials") {
+    if (result.code === "company_domain") {
+      setError(result.message ?? "This is a company address. Choose Business email to sign in with it.");
+    } else if (result.code === "consumer_domain") {
+      setError(result.message ?? "Business email needs a company address. Use Personal email for Gmail, Outlook or iCloud.");
+    } else if (result.code === "invalid_credentials") {
       setError("Email or password is incorrect.");
     } else if (result.code === "rate_limited") {
       setError(`Too many sign-in attempts. Please wait ${result.retryAfterSeconds ?? 60} seconds and try again.`);
@@ -345,23 +362,58 @@ export function LoginForm() {
 
           {/* Compact Email verification + Create account row */}
           <div className="mt-2.5 flex items-center justify-between gap-2 md:mt-3">
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => openVerifyDialog("verify")}
-              className="glass-panel inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-white transition hover:border-white hover:brightness-115 focus-visible:outline-2 focus-visible:outline-sky-glow disabled:opacity-60"
-            >
-              <ShieldCheckIcon className="h-4 w-4 shrink-0 text-sky-glow" />
-              Email verification
-            </button>
-            <button
-              type="button"
-              disabled={disabled}
-              onClick={() => openVerifyDialog("signup")}
-              className="rounded-xl px-3 py-2 text-xs font-bold text-mint transition hover:bg-white/10 hover:underline focus-visible:outline-2 focus-visible:outline-sky-glow disabled:opacity-60 md:text-sm"
-            >
-              Create account
-            </button>
+            <div className="group relative">
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => openVerifyDialog("verify")}
+                aria-describedby={`${uid}-tip-verify`}
+                className="glass-panel inline-flex items-center gap-2 rounded-xl px-3 py-2 text-xs font-bold text-white transition hover:border-white hover:brightness-115 focus-visible:outline-2 focus-visible:outline-sky-glow disabled:opacity-60"
+              >
+                <ShieldCheckIcon className="h-4 w-4 shrink-0 text-sky-glow" />
+                Email verification
+              </button>
+              <span
+                id={`${uid}-tip-verify`}
+                role="tooltip"
+                className="pointer-events-none invisible absolute bottom-full left-0 z-30 mb-2 w-72 rounded-xl border border-line/70 bg-[#07193f] p-3.5 text-xs leading-snug font-semibold text-white opacity-0 shadow-[0_8px_24px_rgba(0,0,0,0.5)] transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100"
+              >
+                <span className="flex items-center gap-2 text-sm font-extrabold text-emerald-300">
+                  <ShieldCheckIcon className="h-5 w-5 shrink-0" />
+                  Prove this email is yours
+                </span>
+                <span className="mt-2 block text-white/90">
+                  We send a 6-digit code to the address. Enter it and you get a green{" "}
+                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/20 px-2 py-0.5 text-[0.7rem] font-bold text-emerald-200">
+                    <ShieldCheckIcon className="h-3 w-3" />
+                    Email verified
+                  </span>{" "}
+                  badge.
+                </span>
+                <span className="mt-2 block text-white/90">
+                  Use it to check that your inbox works and, for a company address, to see if the company is registered.
+                </span>
+                <span className="mt-2 block text-white/70">It does not create an account or sign you in.</span>
+              </span>
+            </div>
+            <div className="group relative">
+              <button
+                type="button"
+                disabled={disabled}
+                onClick={() => openVerifyDialog("signup")}
+                aria-describedby={`${uid}-tip-signup`}
+                className="rounded-xl px-3 py-2 text-xs font-bold text-mint transition hover:bg-white/10 hover:underline focus-visible:outline-2 focus-visible:outline-sky-glow disabled:opacity-60 md:text-sm"
+              >
+                Create account
+              </button>
+              <span
+                id={`${uid}-tip-signup`}
+                role="tooltip"
+                className="pointer-events-none invisible absolute right-0 bottom-full z-30 mb-2 w-64 rounded-xl border border-line/70 bg-[#07193f] p-3 text-xs leading-snug font-semibold text-white opacity-0 shadow-[0_8px_24px_rgba(0,0,0,0.5)] transition group-focus-within:visible group-focus-within:opacity-100 group-hover:visible group-hover:opacity-100"
+              >
+                New here? We send a 6-digit code to confirm your email, then you choose a password and your account is created.
+              </span>
+            </div>
           </div>
 
           {message && (
@@ -418,6 +470,7 @@ export function LoginForm() {
         intent={verifyIntent}
         initialEnrollment={initialEnrollment}
         onSwitchToPersonal={() => setMode("personal")}
+        onSwitchToBusiness={() => setMode("business")}
       />
 
       <ForgotPasswordModal

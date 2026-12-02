@@ -4,6 +4,8 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  // Build with few workers: with the default (one per CPU, 11 here) the build ran out of memory on this machine.
+  experimental: { cpus: 3 },
   // Native / Node-only packages used by the auth server code.
   serverExternalPackages: ["@node-rs/argon2", "nodemailer"],
   images: {

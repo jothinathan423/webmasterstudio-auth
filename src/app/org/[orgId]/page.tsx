@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { isConsumerMailbox, looksLikeEmail } from "@/lib/consumer-domains";
 import { useParams, useRouter } from "next/navigation";
 import { Suspense, useCallback, useEffect, useId, useState, type FormEvent } from "react";
 import {
@@ -13,12 +14,14 @@ import {
   orgMemberAction,
   orgMembers,
   orgRevokeInvitation,
+  signOut,
   type OrgDomain,
   type OrgInvitation,
   type OrgMember,
   type SessionUser,
 } from "@/lib/auth-client";
-import { Brand, Ribbon } from "@/components/Brand";
+import { Ribbon } from "@/components/Brand";
+import { DashboardSidebar } from "@/components/DashboardSidebar";
 import { ReauthModal } from "@/components/ReauthModal";
 
 type Tab = "domains" | "members" | "invitations";
@@ -58,10 +61,12 @@ function OrgAdminContent() {
   const [inviteRole, setInviteRole] = useState<"member" | "admin">("member");
 
   const [busy, setBusy] = useState(false);
+  const [inviteBusy, setInviteBusy] = useState(false); // sending an invitation (and its email)
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
+  const [leaving, setLeaving] = useState(false);
   const [reauthOpen, setReauthOpen] = useState(false);
   const [pendingAction, setPendingAction] = useState<(() => void) | null>(null);
 
@@ -297,9 +302,24 @@ function OrgAdminContent() {
 
   async function onInviteSubmit(e: FormEvent) {
     e.preventDefault();
+    if (inviteBusy) return;
     const trimmed = inviteEmail.trim();
-    if (!trimmed || !trimmed.includes("@")) {
-      setError("Enter a valid work email address.");
+    if (!trimmed) {
+      setError("Enter the work email address of the person you want to invite.");
+      return;
+    }
+    if (!looksLikeEmail(trimmed)) {
+      setError("Enter a valid email address, like name@company.com.");
+      return;
+    }
+    if (isConsumerMailbox(trimmed)) {
+      setError("Invite a company email address. Gmail, Outlook, iCloud and similar personal addresses can't join a company.");
+      return;
+    }
+    const verifiedDomains = domains.filter((d) => d.status === "verified").map((d) => d.domain.toLowerCase());
+    const inviteDomain = trimmed.slice(trimmed.lastIndexOf("@") + 1).toLowerCase();
+    if (!previewMode && verifiedDomains.length > 0 && !verifiedDomains.includes(inviteDomain)) {
+      setError(`Only addresses on your verified domain${verifiedDomains.length > 1 ? "s" : ""} can be invited: ${verifiedDomains.join(", ")}.`);
       return;
     }
     setError(null);
@@ -321,9 +341,9 @@ function OrgAdminContent() {
       return;
     }
 
-    setBusy(true);
+    setInviteBusy(true);
     const res = await orgInvite(orgId, trimmed, inviteRole);
-    setBusy(false);
+    setInviteBusy(false);
     if (!res.ok) {
       if (res.code === "recent_auth_required") {
         requireFreshAuth(() => void onInviteSubmit(e));
@@ -362,21 +382,34 @@ function OrgAdminContent() {
     setNotice("Invitation revoked.");
   }
 
-  return (
-    <main className="relative flex min-h-dvh flex-col overflow-x-clip px-3 py-4 md:px-8 md:py-6">
-      <Ribbon />
-      <div className="relative z-10 mx-auto my-auto w-full max-w-3xl">
-        <header className="mb-4 flex items-center justify-between gap-3 md:mb-6">
-          <Brand />
-          <Link
-            href="/dashboard"
-            className="glass-btn rounded-xl px-3.5 py-2 text-xs font-bold text-white transition hover:border-white"
-          >
-            Back to dashboard
-          </Link>
-        </header>
+  async function onSignOut() {
+    if (leaving) return;
+    setLeaving(true);
+    try {
+      await signOut();
+    } finally {
+      router.replace("/");
+    }
+  }
 
-        <section className="glass-card rounded-3xl p-5 backdrop-blur-md md:p-7" aria-labelledby={`${uid}-title`}>
+  const displayName = user?.displayName || user?.emails[0]?.address || "Account";
+
+  return (
+    <main className="relative flex min-h-dvh flex-col overflow-x-clip px-3 py-3 md:px-5 md:py-5">
+      <Ribbon />
+      <div className="relative z-10 mx-auto flex w-full max-w-[90rem] flex-1 flex-col gap-3 md:flex-row md:gap-5">
+        <DashboardSidebar
+          active="admin"
+          activeOrgId={orgId}
+          displayName={displayName}
+          adminOrgs={(user?.memberships ?? []).filter((m) => m.status === "active" && m.role === "admin").map((m) => ({ orgId: m.orgId, orgName: m.orgName }))}
+          onSignOut={onSignOut}
+          leaving={leaving}
+          loaded={loaded}
+        />
+
+        <section className="glass-card min-w-0 flex-1 rounded-3xl p-5 backdrop-blur-md md:p-8" aria-labelledby={`${uid}-title`}>
+          <div className="mx-auto w-full max-w-4xl">
           {!loaded ? (
             <p className="py-10 text-center text-sm font-semibold text-white/80">Checking permissions…</p>
           ) : !isAdmin && !isNominee ? (
@@ -609,11 +642,14 @@ function OrgAdminContent() {
                       placeholder="colleague@company.com"
                       value={inviteEmail}
                       onChange={(e) => setInviteEmail(e.target.value)}
+                      disabled={inviteBusy}
+                      aria-busy={inviteBusy}
                       className={fieldClass}
                     />
                     <select
                       aria-label="Invited role"
                       value={inviteRole}
+                      disabled={inviteBusy}
                       onChange={(e) => setInviteRole(e.target.value as "member" | "admin")}
                       className="glass-field h-10 rounded-xl px-3 text-xs font-bold text-white"
                     >
@@ -622,10 +658,14 @@ function OrgAdminContent() {
                     </select>
                     <button
                       type="submit"
-                      disabled={busy}
-                      className="h-10 shrink-0 rounded-xl bg-cyan-btn px-4 text-xs font-bold text-[#0b4468] transition hover:brightness-110"
+                      disabled={busy || inviteBusy}
+                      aria-busy={inviteBusy}
+                      className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-cyan-btn px-4 text-xs font-bold text-[#0b4468] transition hover:brightness-110 disabled:opacity-70"
                     >
-                      Send invite
+                      {inviteBusy && (
+                        <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-[#0b4468]/30 border-t-[#0b4468]" />
+                      )}
+                      {inviteBusy ? "Sending email…" : "Send invite"}
                     </button>
                   </form>
 
@@ -653,6 +693,7 @@ function OrgAdminContent() {
               )}
             </div>
           )}
+          </div>
         </section>
       </div>
 

@@ -95,7 +95,8 @@ export const signupComplete = (enrollmentId: string, proof: string, password: st
 export const signupCompleteProvider = (enrollmentId: string, proof: string, remember: boolean, displayName?: string) =>
   post<SignupCompleteProviderResponse>("/api/auth/signup/complete-provider", { enrollmentId, proof, remember, displayName });
 
-export const signIn = (email: string, password: string, remember: boolean) => post<SignInResponse>("/api/auth/signin", { email, password, remember });
+export const signIn = (email: string, password: string, remember: boolean, mode?: EmailMode) =>
+  post<SignInResponse>("/api/auth/signin", { email, password, remember, ...(mode ? { mode } : {}) });
 
 /* ------------------------------ recovery ------------------------------ */
 

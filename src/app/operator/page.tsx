@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useId, useState, type FormEvent } from "react";
+import { CONSUMER_DOMAINS, looksLikeEmail } from "@/lib/consumer-domains";
 import { Brand, Ribbon } from "@/components/Brand";
 
 /**
@@ -73,7 +74,7 @@ export default function OperatorPage() {
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [created, setCreated] = useState<{ orgId: string; name: string; domain: string; nominee: string } | null>(null);
+  const [created, setCreated] = useState<{ orgId: string; name: string; domain: string; nominee: string; emailed: boolean } | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
 
   const linkFor = (orgId: string) => `${window.location.origin}/org/${orgId}`;
@@ -133,17 +134,29 @@ export default function OperatorPage() {
 
   async function onCreate(e: FormEvent) {
     e.preventDefault();
+    if (busy) return;
+    setCreated(null);
+
+    // Check the three boxes before asking the server, with a message that says exactly what to fix.
+    const cleanDomain = domain.trim().toLowerCase();
+    const cleanEmail = nominee.trim();
+    if (!name.trim()) return setError("Enter the company name.");
+    if (!/^(?!-)[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(cleanDomain)) return setError("Enter the company domain only, like softsuave.org (no http://, no @, no spaces).");
+    if (CONSUMER_DOMAINS.has(cleanDomain)) return setError(`${cleanDomain} is a free mailbox provider. Enter the company's own domain.`);
+    if (!looksLikeEmail(cleanEmail)) return setError("Enter the administrator's work email, like alex@softsuave.org.");
+    const emailDomain = cleanEmail.slice(cleanEmail.lastIndexOf("@") + 1).toLowerCase();
+    if (emailDomain !== cleanDomain) return setError(`The administrator's email must end with @${cleanDomain}. It ends with @${emailDomain}.`);
+
     setBusy(true);
     setError(null);
-    setCreated(null);
-    const res = await call<{ ok: boolean; orgId?: string; message?: string; code?: string }>("/api/ops/orgs", {
+    const res = await call<{ ok: boolean; orgId?: string; message?: string; code?: string; emailQueued?: boolean }>("/api/ops/orgs", {
       name: name.trim(),
       domain: domain.trim(),
       nomineeEmail: nominee.trim(),
     });
     setBusy(false);
     if (res.status === 200 && res.data?.ok && res.data.orgId) {
-      setCreated({ orgId: res.data.orgId, name: name.trim(), domain: domain.trim().toLowerCase(), nominee: nominee.trim() });
+      setCreated({ orgId: res.data.orgId, name: name.trim(), domain: cleanDomain, nominee: cleanEmail, emailed: res.data.emailQueued === true });
       setName("");
       setDomain("");
       setNominee("");
@@ -151,6 +164,8 @@ export default function OperatorPage() {
     } else if (res.status === 403) {
       setSignedIn(false);
       setError("Your operator session ended. Sign in again.");
+    } else if (res.status === 409) {
+      setError(res.data?.message ?? "A company already exists for this domain.");
     } else {
       setError(res.data?.message ?? "The company could not be created. Check the three fields.");
     }
@@ -297,7 +312,7 @@ export default function OperatorPage() {
                   disabled={busy || !name.trim() || !domain.trim() || !nominee.trim()}
                   className="h-12 w-full rounded-xl bg-cyan-btn text-base font-bold text-[#0b4468] transition hover:brightness-110 disabled:opacity-60"
                 >
-                  {busy ? "Creating…" : "Create company"}
+                  {busy ? "Creating and emailing…" : "Create company"}
                 </button>
               </form>
 
@@ -305,17 +320,14 @@ export default function OperatorPage() {
               {created && (
                 <div role="status" className="space-y-3 rounded-2xl border border-emerald-400/40 bg-emerald-950/30 p-4">
                   <p className="text-sm font-extrabold text-emerald-200">
-                    {created.name} was created. Send this link to {created.nominee}:
+                    {created.name} was created.{" "}
+                    {created.emailed
+                      ? `We emailed the set-up link to ${created.nominee}.`
+                      : `Send this link to ${created.nominee}:`}
                   </p>
+                  {created.emailed && <p className="text-xs text-white/80">If they do not see it, ask them to check spam, or send the link below yourself.</p>}
                   <p className="rounded-xl bg-[#061434]/80 px-3 py-2 font-mono text-xs break-all text-sky-100">{linkFor(created.orgId)}</p>
                   <div className="flex flex-wrap gap-2">
-                    <button
-                      type="button"
-                      onClick={() => void copy("link", linkFor(created.orgId))}
-                      className="rounded-lg bg-cyan-btn px-4 py-2 text-sm font-bold text-[#0b4468]"
-                    >
-                      {copied === "link" ? "Copied" : "Copy link"}
-                    </button>
                     <button type="button" onClick={() => void copy("msg", messageFor(created))} className="glass-btn rounded-lg px-4 py-2 text-sm font-bold text-white">
                       {copied === "msg" ? "Copied" : "Copy a ready message to send"}
                     </button>
@@ -347,9 +359,6 @@ export default function OperatorPage() {
                             </span>
                           </div>
                         </div>
-                        <button type="button" onClick={() => void copy(o.id, linkFor(o.id))} className="glass-btn rounded-lg px-3 py-2 text-sm font-bold text-white">
-                          {copied === o.id ? "Copied" : "Copy setup link"}
-                        </button>
                       </li>
                     ))}
                   </ul>

@@ -1,19 +1,23 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
-import { acceptInvitation, getAuthSession } from "@/lib/auth-client";
+import { acceptInvitation, getAuthSession, signOut } from "@/lib/auth-client";
 import { Brand, Ribbon } from "@/components/Brand";
 import { ShieldCheckIcon } from "@/components/icons";
 
 export default function InvitePage() {
   const uid = useId();
+  const router = useRouter();
   const [token, setToken] = useState<string | null>(null);
   const [checked, setChecked] = useState(false);
   const [signedIn, setSignedIn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ orgName: string; role: string; status: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [signedInAs, setSignedInAs] = useState<string | null>(null);
+  const [leaving, setLeaving] = useState(false);
   const urlToken = useRef<string | null | undefined>(undefined);
 
   useEffect(() => {
@@ -25,7 +29,10 @@ export default function InvitePage() {
       }
       // Keep the link for this tab only, so the person can sign in or sign up and come straight back to it.
       try {
-        if (urlToken.current) sessionStorage.setItem("wms_invite", urlToken.current);
+        if (urlToken.current) {
+          sessionStorage.setItem("wms_invite", urlToken.current);
+          sessionStorage.removeItem("wms_invite_skip"); // a fresh click on the email link: auto-return is on again
+        }
         else urlToken.current = sessionStorage.getItem("wms_invite");
       } catch {
         /* storage blocked: they will need to open the email link again after signing in */
@@ -37,6 +44,7 @@ export default function InvitePage() {
       const session = await getAuthSession();
       if (t) setToken(t);
       setSignedIn(session.authenticated);
+      if (session.authenticated) setSignedInAs(session.user.emails[0]?.address ?? session.user.displayName ?? null);
       setChecked(true);
     })();
   }, []);
@@ -59,6 +67,14 @@ export default function InvitePage() {
       }
     }
     if (!res.ok) {
+      if (res.code === "forbidden") {
+        // Wrong account: do not keep bouncing the person back here from the dashboard.
+        try {
+          sessionStorage.setItem("wms_invite_skip", "1");
+        } catch {
+          /* nothing to set */
+        }
+      }
       if (res.code === "unavailable") {
         // Never pretend an invitation was accepted: tell the truth and let the person retry.
         setError("Invitations are not available right now. Please try again later.");
@@ -74,6 +90,22 @@ export default function InvitePage() {
 
     setToken(null);
     setResult({ orgName: res.orgName, role: res.role, status: res.status });
+  }
+
+  /** Signs out but keeps the invitation, so after signing in with the invited work email the person lands back here. */
+  async function onSwitchAccount() {
+    if (leaving) return;
+    setLeaving(true);
+    try {
+      sessionStorage.removeItem("wms_invite_skip");
+    } catch {
+      /* nothing to clear */
+    }
+    try {
+      await signOut();
+    } finally {
+      router.replace("/?mode=business");
+    }
   }
 
   return (
@@ -153,6 +185,23 @@ export default function InvitePage() {
               >
                 {busy ? "Accepting…" : "Accept invitation"}
               </button>
+
+              <div className="border-t border-white/15 pt-3 text-xs text-white/80">
+                {signedInAs && (
+                  <p>
+                    You are signed in as <b className="break-all text-white">{signedInAs}</b>.
+                  </p>
+                )}
+                <p className="mt-1">The invitation only works with the work email it was sent to.</p>
+                <button
+                  type="button"
+                  onClick={onSwitchAccount}
+                  disabled={leaving}
+                  className="glass-btn mt-2.5 h-10 w-full rounded-xl px-3 text-xs font-bold text-white transition hover:border-white disabled:opacity-60"
+                >
+                  {leaving ? "Signing out…" : "Sign out and use the invited email"}
+                </button>
+              </div>
             </div>
           )}
         </section>
